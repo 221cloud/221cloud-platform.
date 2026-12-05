@@ -106,6 +106,52 @@ export async function handleNexusAiRequest(request, path, user, env) {
     return noStoreJson({ agents });
   }
 
+  const prepareMatch = path.match(/^\/api\/nexus-ai\/missions\/([a-zA-Z0-9-]{1,64})\/prepare$/);
+  if (prepareMatch) {
+    if (request.method !== "POST") {
+      return noStoreJson({ error: "Méthode non autorisée." }, 405);
+    }
+    await ensureNexusAiSchema(env);
+    const mission = await env.DB.prepare(
+      "SELECT id, title, brief, status, created_at FROM nexus_ai_missions WHERE id = ? LIMIT 1"
+    ).bind(prepareMatch[1]).first();
+    if (!mission) {
+      return noStoreJson({ error: "Mission introuvable." }, 404);
+    }
+    return noStoreJson({
+      preparation: {
+        mode: "template_without_ai",
+        label: "Fiche de préparation — sans IA",
+        mission: {
+          id: mission.id,
+          title: mission.title,
+          brief: mission.brief,
+          status: mission.status,
+          created_at: mission.created_at
+        },
+        plan: [
+          "Objectif : reprendre le résultat attendu dans le brief et le préciser avant production.",
+          "Public et format : à confirmer à partir des informations de la mission.",
+          "Message principal : à définir avec le responsable de la mission."
+        ],
+        scriptTemplate: [
+          { scene: 1, role: "Accroche", duration: "À définir", visual: "Décrire l'image d'ouverture.", voiceover: "Rédiger une phrase qui présente le sujet." },
+          { scene: 2, role: "Message principal", duration: "À définir", visual: "Prévoir les images qui illustrent le brief.", voiceover: "Expliquer le point essentiel sans ajouter de faits non vérifiés." },
+          { scene: 3, role: "Conclusion", duration: "À définir", visual: "Prévoir une image de clôture.", voiceover: "Résumer le message et ajouter un appel à l'action seulement s'il est validé." }
+        ],
+        checklist: [
+          "Vérifier les faits, chiffres, noms et sources.",
+          "Confirmer le public, la durée et la plateforme.",
+          "Vérifier les droits sur les images, musiques et éléments utilisés.",
+          "Relire le texte et contrôler le son et l'image.",
+          "Obtenir une validation humaine avant toute publication."
+        ],
+        humanValidationRequired: true,
+        notice: "Cette fiche est un gabarit déterministe construit à partir de la mission. Aucun contenu IA n'a été généré et les champs à compléter restent volontairement des indications."
+      }
+    });
+  }
+
   if (path !== "/api/nexus-ai/missions") {
     return noStoreJson({ error: "Route NEXUS AI introuvable." }, 404);
   }
