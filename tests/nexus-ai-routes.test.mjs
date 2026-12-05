@@ -202,3 +202,39 @@ test("un corps JSON null est refusé", async () => {
   assert.equal(response.status, 400);
   assert.equal(env.missions.length, 0);
 });
+
+test("un administrateur peut consulter le catalogue des agents préparés", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/agents"),
+    "/api/nexus-ai/agents",
+    { id: "admin-1", role: "admin" },
+    makeEnv()
+  );
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.agents.length, 1);
+  assert.equal(data.agents[0].id, "mission-video");
+  assert.equal(data.agents[0].executionEnabled, false);
+  assert.equal(data.agents[0].model, null);
+  assert.equal(data.agents[0].workflow.length, 4);
+});
+
+test("un utilisateur non administrateur ne peut pas consulter le catalogue des agents", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/agents"),
+    "/api/nexus-ai/agents",
+    { id: "client-1", role: "client" },
+    makeEnv()
+  );
+  assert.equal(response.status, 403);
+});
+
+test("le catalogue des agents refuse les méthodes autres que GET", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/agents", "POST", {}),
+    "/api/nexus-ai/agents",
+    { id: "admin-1", role: "admin" },
+    makeEnv()
+  );
+  assert.equal(response.status, 405);
+});
