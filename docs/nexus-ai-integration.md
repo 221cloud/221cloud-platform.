@@ -36,6 +36,15 @@ L'agent est donc une définition prête à être branchée ultérieurement, pas 
 - `GET /api/nexus-ai/agents` : renvoie les définitions publiques des agents préparés.
 - Route réservée aux administrateurs et accessible en lecture seule.
 
+### Préparation d'une fiche de mission (sans IA)
+
+- `POST /api/nexus-ai/missions/:id/prepare` : renvoie une fiche structurée à partir d'une mission existante.
+- La fiche contient un plan, une trame de script à compléter, une checklist et un rappel de validation humaine.
+- Le résultat est un gabarit déterministe : il ne prétend pas être un script rédigé par une IA.
+- Aucun contenu n'est enregistré par cette route ; la fiche est affichée dans l'interface après la demande.
+- La route est réservée aux administrateurs, répond `404` si la mission n'existe pas et `405` si la méthode n'est pas `POST`.
+- Aucun modèle, Workers AI, API externe, crédit ou paiement n'est utilisé.
+
 ### Missions
 
 - `GET /api/nexus-ai/missions` : liste les 100 missions les plus récentes.
@@ -50,10 +59,10 @@ La table `nexus_ai_missions` et son index sont créés à la demande avec `CREAT
 
 ## Limites de cette étape
 
-- Création et consultation de missions brouillons uniquement.
+- Création et consultation de missions brouillons, avec aperçu d'une fiche de préparation déterministe sans IA.
 - Aucun appel à Workers AI ou à une API IA externe.
 - Aucun lancement d'agent, aucune planification automatique et aucune publication.
-- Pas encore de modification, suppression ou exécution des missions.
+- Pas encore de modification, suppression ou exécution IA des missions.
 - Aucun changement des rôles ou permissions existants.
 - Aucun secret ajouté au dépôt.
 - Aucun déploiement.
