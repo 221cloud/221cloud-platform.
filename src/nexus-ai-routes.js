@@ -77,6 +77,9 @@ export async function handleNexusAiRequest(request, path, user, env) {
   }
 
   const body = await readMissionBody(request);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return noStoreJson({ error: "Le contenu JSON doit être un objet." }, 400);
+  }
   if (body.error) return noStoreJson({ error: body.error }, 400);
 
   const title = typeof body.title === "string" ? body.title.trim() : "";
