@@ -8,6 +8,21 @@
 - Les réponses NEXUS AI utilisent `Cache-Control: no-store`.
 - Les champs fournis par l'administrateur sont limités et validés côté serveur.
 
+## Premier agent spécialisé : Mission vidéo
+
+La définition est stockée dans `src/nexus-ai-agents.js`.
+
+- Identifiant : `mission-video`.
+- Langue : français.
+- Objectif : préparer une vidéo courte à partir d'un brief.
+- Étapes : planification, script scène par scène, vérifications avant publication, validation humaine.
+- Entrées attendues : sujet/objectif, public, durée/plateforme, ton et contraintes.
+- Livrables : plan de mission, script, checklist et points à faire valider.
+- Aucun modèle n'est configuré (`model: null`).
+- L'exécution est désactivée (`executionEnabled: false`).
+
+L'agent est donc une définition prête à être branchée ultérieurement, pas encore un agent qui génère du contenu. Aucun appel IA, aucune dépense et aucune publication ne sont déclenchés.
+
 ## Routes disponibles
 
 ### Session
@@ -15,6 +30,11 @@
 - `GET /api/nexus-ai/session`
 - Répond `401` sans session valide, `403` si le rôle n'est pas administrateur, et `200` pour un administrateur connecté.
 - Les autres méthodes répondent `405`.
+
+### Catalogue des agents
+
+- `GET /api/nexus-ai/agents` : renvoie les définitions publiques des agents préparés.
+- Route réservée aux administrateurs et accessible en lecture seule.
 
 ### Missions
 
