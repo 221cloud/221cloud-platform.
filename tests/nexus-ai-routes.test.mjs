@@ -185,3 +185,20 @@ test("les méthodes non prises en charge sont refusées sur les missions", async
   );
   assert.equal(response.status, 405);
 });
+
+test("un corps JSON null est refusé", async () => {
+  const env = makeEnv();
+  const request = new Request("https://221cloud.test/api/nexus-ai/missions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "null"
+  });
+  const response = await handleNexusAiRequest(
+    request,
+    "/api/nexus-ai/missions",
+    { id: "admin-1", role: "admin" },
+    env
+  );
+  assert.equal(response.status, 400);
+  assert.equal(env.missions.length, 0);
+});
