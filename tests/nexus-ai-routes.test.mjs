@@ -35,6 +35,10 @@ function makeEnv() {
               }
             };
           },
+          first: async () => {
+            const id = values[0];
+            return missions.find(mission => mission.id === id) || null;
+          },
           all: async () => ({
             results: [...missions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 100)
           })
@@ -133,6 +137,49 @@ test("un administrateur peut consulter la liste des missions", async () => {
   );
   assert.equal(response.status, 200);
   assert.equal((await response.json()).missions.length, 1);
+});
+
+test("un administrateur peut préparer une fiche de mission sans appel IA", async () => {
+  const env = makeEnv();
+  env.missions.push({
+    id: "mission-123",
+    title: "Préparer une vidéo",
+    brief: "Présenter le service sans inventer de chiffres.",
+    status: "draft",
+    created_at: "2026-12-05T10:00:00.000Z"
+  });
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/missions/mission-123/prepare", "POST", {}),
+    "/api/nexus-ai/missions/mission-123/prepare",
+    { id: "admin-1", role: "admin" },
+    env
+  );
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.preparation.mode, "template_without_ai");
+  assert.equal(data.preparation.mission.id, "mission-123");
+  assert.equal(data.preparation.scriptTemplate.length, 3);
+  assert.equal(data.preparation.humanValidationRequired, true);
+});
+
+test("la préparation d'une mission inconnue renvoie 404", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/missions/missing/prepare", "POST", {}),
+    "/api/nexus-ai/missions/missing/prepare",
+    { id: "admin-1", role: "admin" },
+    makeEnv()
+  );
+  assert.equal(response.status, 404);
+});
+
+test("un utilisateur non administrateur ne peut pas préparer une mission", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/missions/mission-123/prepare", "POST", {}),
+    "/api/nexus-ai/missions/mission-123/prepare",
+    { id: "client-1", role: "client" },
+    makeEnv()
+  );
+  assert.equal(response.status, 403);
 });
 
 test("un administrateur peut enregistrer une mission en brouillon", async () => {
