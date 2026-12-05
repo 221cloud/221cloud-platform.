@@ -21,12 +21,38 @@ async function ensureNexusAiSchema(env) {
 }
 
 async function readMissionBody(request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 8192) {
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 8192) {
     return { error: "La demande dépasse la taille autorisée." };
   }
+  if (!request.body) return { error: "Le contenu JSON est invalide." };
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
   try {
-    return JSON.parse(raw);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 8192) {
+        await reader.cancel();
+        return { error: "La demande dépasse la taille autorisée." };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return { error: "Le contenu JSON est invalide." };
   }
