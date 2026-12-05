@@ -1960,37 +1960,115 @@ async function renderNexusAiPage() {
     <div class="dashboard-hero">
       <div class="dashboard-kicker">Espace administrateur</div>
       <h1>NEXUS AI</h1>
-      <p>Votre espace de préparation et de pilotage des futurs agents intelligents de 221Cloud.</p>
+      <p>Préparez et organisez les missions de vos futurs agents intelligents.</p>
     </div>
     <div class="card" style="margin-bottom:18px">
       <div style="font-weight:700;margin-bottom:6px">État du service</div>
       <p id="nexusAiSessionStatus" class="muted" aria-live="polite">Vérification de votre session…</p>
     </div>
-    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px">
-      <div class="card"><div class="dashboard-kicker">01 · Organisation</div><h2>Missions</h2><p class="muted">Préparation des missions et de leurs étapes.</p><span class="badge">En préparation</span></div>
-      <div class="card"><div class="dashboard-kicker">02 · Automatisation</div><h2>Agents IA</h2><p class="muted">Espace destiné aux futurs agents spécialisés.</p><span class="badge">En préparation</span></div>
-      <div class="card"><div class="dashboard-kicker">03 · Suivi</div><h2>Historique</h2><p class="muted">Suivi des activités lorsque les fonctions seront activées.</p><span class="badge">En préparation</span></div>
+    <div class="card" style="margin-bottom:18px">
+      <h2 style="margin-top:0">Créer une mission</h2>
+      <form id="nexusAiMissionForm">
+        <label for="nexusAiMissionTitle">Titre de la mission</label>
+        <input id="nexusAiMissionTitle" name="title" maxlength="120" required placeholder="Ex. Préparer une vidéo de présentation">
+        <label for="nexusAiMissionBrief" style="display:block;margin-top:12px">Description et objectif</label>
+        <textarea id="nexusAiMissionBrief" name="brief" maxlength="2000" rows="4" required placeholder="Décrivez le résultat attendu…"></textarea>
+        <button class="btn btn-primary" id="nexusAiMissionSubmit" type="submit" style="margin-top:12px">Enregistrer le brouillon</button>
+        <p id="nexusAiMissionMessage" class="muted" aria-live="polite"></p>
+      </form>
     </div>
-    <p class="muted" style="margin-top:18px">Cette première version est une interface de base. La création de missions et l’exécution des agents ne sont pas encore activées.</p>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">Mes missions</h2>
+        <button class="btn btn-secondary" id="nexusAiRefresh" type="button">Actualiser</button>
+      </div>
+      <div id="nexusAiMissionList" style="margin-top:16px" aria-live="polite">Chargement des missions…</div>
+    </div>
+    <p class="muted" style="margin-top:18px">Les missions sont enregistrées comme brouillons. Aucun agent IA n'est lancé et aucune publication automatique n'est effectuée.</p>
   `;
 
   const status = document.getElementById("nexusAiSessionStatus");
+  const list = document.getElementById("nexusAiMissionList");
+  const form = document.getElementById("nexusAiMissionForm");
+  const submit = document.getElementById("nexusAiMissionSubmit");
+  const message = document.getElementById("nexusAiMissionMessage");
+
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+
+  async function loadMissions() {
+    list.textContent = "Chargement des missions…";
+    try {
+      const data = await api("/nexus-ai/missions");
+      const missions = Array.isArray(data.missions) ? data.missions : [];
+      if (!missions.length) {
+        list.innerHTML = '<p class="muted">Aucune mission pour le moment. Vous pouvez créer votre premier brouillon ci-dessus.</p>';
+        return;
+      }
+      list.innerHTML = missions.map(mission => `
+        <article style="padding:14px 0;border-bottom:1px solid var(--border-color,#ddd)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <strong>${escapeHtml(mission.title)}</strong>
+            <span class="badge">Brouillon</span>
+          </div>
+          <p style="white-space:pre-wrap;margin:8px 0">${escapeHtml(mission.brief)}</p>
+          <small class="muted">Créée le ${escapeHtml(new Date(mission.created_at).toLocaleString("fr-FR"))}</small>
+        </article>
+      `).join("");
+    } catch (error) {
+      list.textContent = error.message || "Impossible de charger les missions.";
+    }
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    message.textContent = "";
+    submit.disabled = true;
+    submit.textContent = "Enregistrement…";
+    try {
+      const title = document.getElementById("nexusAiMissionTitle").value.trim();
+      const brief = document.getElementById("nexusAiMissionBrief").value.trim();
+      await api("/nexus-ai/missions", {
+        method: "POST",
+        body: JSON.stringify({ title, brief })
+      });
+      form.reset();
+      message.textContent = "Brouillon enregistré.";
+      message.className = "success-text";
+      await loadMissions();
+    } catch (error) {
+      message.textContent = error.message || "Impossible d'enregistrer la mission.";
+      message.className = "error-text";
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Enregistrer le brouillon";
+    }
+  });
+
+  document.getElementById("nexusAiRefresh").addEventListener("click", loadMissions);
+
   try {
     const session = await api("/nexus-ai/session");
-    if (status && main.contains(status)) {
+    if (status) {
       status.textContent = session.authenticated
-        ? "Session administrateur vérifiée. Interface initiale prête."
+        ? "Session administrateur vérifiée."
         : "Session non confirmée.";
       status.className = session.authenticated ? "success-text" : "error-text";
     }
+    await loadMissions();
   } catch (error) {
-    if (status && main.contains(status)) {
-      status.textContent = "Vérification indisponible. Veuillez vous reconnecter ou réessayer.";
+    if (status) {
+      status.textContent = error.message || "Vérification de session indisponible.";
       status.className = "error-text";
     }
+    list.textContent = "Connectez-vous avec un compte administrateur pour consulter les missions.";
   }
 }
-
 function renderAboutPage() {
   document.getElementById("mainContent").innerHTML = `
     <div class="dashboard-hero">
