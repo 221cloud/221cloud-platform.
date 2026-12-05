@@ -81,18 +81,29 @@ test("le rôle admin est normalisé sans élargir les permissions", async () => 
   assert.equal((await response.json()).role, "admin");
 });
 
-for (const role of ["client", "editor", "reader", "unknown", "", null]) {
+for (const role of ["client", "editor", "reader", "unknown", ""]) {
   test(`le rôle ${String(role)} est refusé`, async () => {
     const response = await handleNexusAiRequest(
       makeRequest(),
       "/api/nexus-ai/session",
-      role === null ? null : { role },
+      { role },
       makeEnv()
     );
     assert.equal(response.status, 403);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
   });
 }
+
+test("une session absente est refusée avec 401", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest(),
+    "/api/nexus-ai/session",
+    null,
+    makeEnv()
+  );
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
 
 test("une méthode autre que GET est refusée sur la session", async () => {
   const response = await handleNexusAiRequest(
