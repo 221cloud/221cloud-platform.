@@ -5,7 +5,8 @@
   "description": "Build tooling for the 221Cloud web platform",
   "scripts": {
     "build:ide": "node scripts/build-ide.mjs",
-    "check:inline-scripts": "node scripts/check-inline-scripts.mjs"
+    "check:inline-scripts": "node scripts/check-inline-scripts.mjs",
+    "test:nexus-ai": "node --test tests/nexus-ai-routes.test.mjs"
   },
   "devDependencies": {
     "@codemirror/lang-css": "6.3.1",
