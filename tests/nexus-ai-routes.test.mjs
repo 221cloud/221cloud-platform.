@@ -32,12 +32,12 @@ function makeEnv() {
                   });
                 }
                 return { success: true };
+              },
+              first: async () => {
+                const id = values[0];
+                return missions.find(mission => mission.id === id) || null;
               }
             };
-          },
-          first: async () => {
-            const id = values[0];
-            return missions.find(mission => mission.id === id) || null;
           },
           all: async () => ({
             results: [...missions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 100)
