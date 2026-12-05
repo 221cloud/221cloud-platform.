@@ -1990,8 +1990,9 @@ async function renderNexusAiPage() {
         <button class="btn btn-secondary" id="nexusAiRefresh" type="button">Actualiser</button>
       </div>
       <div id="nexusAiMissionList" style="margin-top:16px" aria-live="polite">Chargement des missions…</div>
+      <div id="nexusAiPreparation" class="notice" style="display:none;margin-top:18px" aria-live="polite"></div>
     </div>
-    <p class="muted" style="margin-top:18px">Les missions sont enregistrées comme brouillons. Aucun agent IA n'est lancé et aucune publication automatique n'est effectuée.</p>
+    <p class="muted" style="margin-top:18px">Les missions sont enregistrées comme brouillons. La fiche de préparation est un gabarit sans IA ; aucun agent IA n'est lancé et aucune publication automatique n'est effectuée.</p>
   `;
 
   const status = document.getElementById("nexusAiSessionStatus");
@@ -2051,12 +2052,62 @@ async function renderNexusAiPage() {
           </div>
           <p style="white-space:pre-wrap;margin:8px 0">${escapeHtml(mission.brief)}</p>
           <small class="muted">Créée le ${escapeHtml(new Date(mission.created_at).toLocaleString("fr-FR"))}</small>
+          <div style="margin-top:12px">
+            <button class="btn btn-secondary" type="button" data-prepare-mission="${escapeHtml(mission.id)}">Préparer une fiche (sans IA)</button>
+          </div>
         </article>
       `).join("");
     } catch (error) {
       list.textContent = error.message || "Impossible de charger les missions.";
     }
   }
+
+  list.addEventListener("click", async event => {
+    const button = event.target.closest("[data-prepare-mission]");
+    if (!button) return;
+    const missionId = button.getAttribute("data-prepare-mission");
+    const panel = document.getElementById("nexusAiPreparation");
+    button.disabled = true;
+    button.textContent = "Préparation…";
+    panel.style.display = "block";
+    panel.textContent = "Préparation de la fiche sans appel IA…";
+    try {
+      const data = await api(`/nexus-ai/missions/${encodeURIComponent(missionId)}/prepare`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      const preparation = data.preparation;
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+          <h3 style="margin:0">${escapeHtml(preparation.label)}</h3>
+          <span class="badge">Sans IA</span>
+        </div>
+        <h4>${escapeHtml(preparation.mission.title)}</h4>
+        <p><strong>Brief :</strong> ${escapeHtml(preparation.mission.brief)}</p>
+        <h4>Plan de préparation</h4>
+        <ol>${preparation.plan.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ol>
+        <h4>Trame de script</h4>
+        ${preparation.scriptTemplate.map(scene => `
+          <div style="padding:10px 0;border-top:1px solid var(--border-color,#ddd)">
+            <strong>Scène ${Number(scene.scene)} — ${escapeHtml(scene.role)}</strong>
+            <p><strong>Durée :</strong> ${escapeHtml(scene.duration)}</p>
+            <p><strong>Visuel :</strong> ${escapeHtml(scene.visual)}</p>
+            <p><strong>Voix off :</strong> ${escapeHtml(scene.voiceover)}</p>
+          </div>
+        `).join("")}
+        <h4>Vérifications avant publication</h4>
+        <ul>${preparation.checklist.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        <p><strong>Validation humaine obligatoire.</strong></p>
+        <p class="muted">${escapeHtml(preparation.notice)}</p>
+      `;
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      panel.textContent = error.message || "Impossible de préparer la fiche.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Préparer une fiche (sans IA)";
+    }
+  });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
