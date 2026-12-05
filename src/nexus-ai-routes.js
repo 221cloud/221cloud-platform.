@@ -1,30 +1,113 @@
-// Point d'entrée minimal de NEXUS AI Engine.
-// Cette première étape vérifie la session 221Cloud et réserve l'accès à l'administration.
-// Aucun appel IA, aucune écriture en base et aucune publication.
-export async function handleNexusAiRequest(request, path, user) {
-  if (path !== "/api/nexus-ai/session") return null;
+// Routes NEXUS AI : missions administrables, sans génération IA ni publication.
+const MAX_MISSION_TITLE_LENGTH = 120;
+const MAX_MISSION_BRIEF_LENGTH = 2000;
 
-  if (request.method !== "GET") {
-    return Response.json(
-      { error: "Méthode non autorisée." },
-      { status: 405, headers: { "Cache-Control": "no-store" } }
-    );
+async function ensureNexusAiSchema(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS nexus_ai_missions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      brief TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_nexus_ai_missions_created ON nexus_ai_missions(created_at DESC)"
+  ).run();
+}
+
+async function readMissionBody(request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 8192) {
+    return { error: "La demande dépasse la taille autorisée." };
   }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { error: "Le contenu JSON est invalide." };
+  }
+}
+
+function noStoreJson(data, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store" }
+  });
+}
+
+export async function handleNexusAiRequest(request, path, user, env) {
+  if (!path.startsWith("/api/nexus-ai/")) return null;
 
   const role = String(user?.role || "").trim().toLowerCase();
   if (role !== "admin") {
-    return Response.json(
+    return noStoreJson(
       { error: "Accès réservé aux administrateurs." },
-      { status: 403, headers: { "Cache-Control": "no-store" } }
+      user ? 403 : 401
     );
   }
 
-  return Response.json(
-    {
+  if (path === "/api/nexus-ai/session") {
+    if (request.method !== "GET") {
+      return noStoreJson({ error: "Méthode non autorisée." }, 405);
+    }
+    return noStoreJson({
       service: "nexus-ai-engine",
       authenticated: true,
       role
-    },
-    { status: 200, headers: { "Cache-Control": "no-store" } }
-  );
+    });
+  }
+
+  if (path !== "/api/nexus-ai/missions") {
+    return noStoreJson({ error: "Route NEXUS AI introuvable." }, 404);
+  }
+
+  if (!["GET", "POST"].includes(request.method)) {
+    return noStoreJson({ error: "Méthode non autorisée." }, 405);
+  }
+
+  await ensureNexusAiSchema(env);
+
+  if (request.method === "GET") {
+    const result = await env.DB.prepare(
+      "SELECT id, title, brief, status, created_at FROM nexus_ai_missions ORDER BY created_at DESC LIMIT 100"
+    ).all();
+    return noStoreJson({ missions: result.results || [] });
+  }
+
+  const body = await readMissionBody(request);
+  if (body.error) return noStoreJson({ error: body.error }, 400);
+
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const brief = typeof body.brief === "string" ? body.brief.trim() : "";
+  if (!title || title.length > MAX_MISSION_TITLE_LENGTH) {
+    return noStoreJson({
+      error: "Le titre doit contenir entre 1 et 120 caractères."
+    }, 400);
+  }
+  if (!brief || brief.length > MAX_MISSION_BRIEF_LENGTH) {
+    return noStoreJson({
+      error: "La description doit contenir entre 1 et 2 000 caractères."
+    }, 400);
+  }
+
+  const mission = {
+    id: crypto.randomUUID(),
+    title,
+    brief,
+    status: "draft",
+    created_at: new Date().toISOString()
+  };
+  await env.DB.prepare(
+    "INSERT INTO nexus_ai_missions (id, title, brief, status, created_by, created_at) VALUES (?, ?, ?, 'draft', ?, ?)"
+  ).bind(
+    mission.id,
+    mission.title,
+    mission.brief,
+    String(user.id || "admin"),
+    mission.created_at
+  ).run();
+
+  return noStoreJson({ mission }, 201);
 }
