@@ -1,3 +1,5 @@
+import { NEXUS_AI_AGENTS } from "./nexus-ai-agents.js";
+
 // Routes NEXUS AI : missions administrables, sans génération IA ni publication.
 const MAX_MISSION_TITLE_LENGTH = 120;
 const MAX_MISSION_BRIEF_LENGTH = 2000;
@@ -57,6 +59,25 @@ export async function handleNexusAiRequest(request, path, user, env) {
       authenticated: true,
       role
     });
+  }
+
+  if (path === "/api/nexus-ai/agents") {
+    if (request.method !== "GET") {
+      return noStoreJson({ error: "Méthode non autorisée." }, 405);
+    }
+    const agents = NEXUS_AI_AGENTS.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      category: agent.category,
+      description: agent.description,
+      status: agent.status,
+      executionEnabled: agent.executionEnabled,
+      model: agent.model,
+      workflow: agent.workflow,
+      inputs: agent.inputs,
+      outputs: agent.outputs
+    }));
+    return noStoreJson({ agents });
   }
 
   if (path !== "/api/nexus-ai/missions") {
