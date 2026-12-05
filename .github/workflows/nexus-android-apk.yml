@@ -2,6 +2,18 @@ name: NEXUS AI Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch containing the Android app source
+        required: true
+        default: feature/nexus-ai-engine-bootstrap
+        type: string
+  push:
+    branches:
+      - feature/nexus-ai-engine-bootstrap
+    paths:
+      - android/**
+      - .github/workflows/nexus-android-apk.yml
 
 permissions:
   contents: read
@@ -11,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
