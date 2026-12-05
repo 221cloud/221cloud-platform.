@@ -1,6 +1,7 @@
 import { handleEditorialAgentRequest } from "./editorial-agent.js";
 import { handleEditorialFeedsRequest, syncEditorialFeedsForProject, selectScheduledEditorialSourceIds } from "./editorial-feeds.js";
 import { runScheduledEditorialGeneration } from "./editorial-agent.js";
+import { handleNexusAiRequest } from "./nexus-ai-routes.js";
 const ITERATIONS = 100000; // Limite prise en charge par Web Crypto sur Cloudflare Workers.
 const SESSION_DAYS = 7;
 const SESSION_IDLE_MINUTES = 60;
@@ -2775,6 +2776,19 @@ export default {
       }
     }
 
+
+    // NEXUS AI : vérification de la session 221Cloud, sans appel IA ni écriture.
+    if (path === "/api/nexus-ai/session") {
+      try {
+        const user = await currentUser(request, env);
+        if (!user) return json({ error: "Vous devez être connecté." }, 401, { "Cache-Control": "no-store" });
+        const nexusResponse = await handleNexusAiRequest(request, path, user);
+        if (nexusResponse) return nexusResponse;
+      } catch (error) {
+        console.error("ERREUR NEXUS AI SESSION:", error);
+        return json({ error: "Vérification de session temporairement indisponible." }, 500, { "Cache-Control": "no-store" });
+      }
+    }
 
     // 221CLOUD PRO : DEVIS DÉTAILLÉS EN BROUILLON, PRIVÉS PAR UTILISATEUR
     // 221CLOUD PRO : SUIVI DES PAIEMENTS DE FACTURES
