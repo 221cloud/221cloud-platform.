@@ -1967,6 +1967,13 @@ async function renderNexusAiPage() {
       <p id="nexusAiSessionStatus" class="muted" aria-live="polite">Vérification de votre session…</p>
     </div>
     <div class="card" style="margin-bottom:18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">Premier agent spécialisé</h2>
+        <span class="badge">Préparé · inactif</span>
+      </div>
+      <div id="nexusAiAgentList" style="margin-top:12px" aria-live="polite">Chargement des agents…</div>
+    </div>
+    <div class="card" style="margin-bottom:18px">
       <h2 style="margin-top:0">Créer une mission</h2>
       <form id="nexusAiMissionForm">
         <label for="nexusAiMissionTitle">Titre de la mission</label>
@@ -1989,6 +1996,7 @@ async function renderNexusAiPage() {
 
   const status = document.getElementById("nexusAiSessionStatus");
   const list = document.getElementById("nexusAiMissionList");
+  const agentsContainer = document.getElementById("nexusAiAgentList");
   const form = document.getElementById("nexusAiMissionForm");
   const submit = document.getElementById("nexusAiMissionSubmit");
   const message = document.getElementById("nexusAiMissionMessage");
@@ -2000,6 +2008,31 @@ async function renderNexusAiPage() {
     '"': "&quot;",
     "'": "&#39;"
   })[character]);
+
+  async function loadAgents() {
+    agentsContainer.textContent = "Chargement des agents…";
+    try {
+      const data = await api("/nexus-ai/agents");
+      const agents = Array.isArray(data.agents) ? data.agents : [];
+      if (!agents.length) {
+        agentsContainer.textContent = "Aucun agent préparé pour le moment.";
+        return;
+      }
+      agentsContainer.innerHTML = agents.map(agent => `
+        <article>
+          <h3 style="margin:8px 0">${escapeHtml(agent.name)}</h3>
+          <p>${escapeHtml(agent.description)}</p>
+          <p class="muted"><strong>Étapes :</strong></p>
+          <ol>${(agent.workflow || []).map(step => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+          <p class="muted"><strong>Entrées attendues :</strong> ${(agent.inputs || []).map(escapeHtml).join(" · ")}</p>
+          <p class="muted"><strong>Livrables :</strong> ${(agent.outputs || []).map(escapeHtml).join(" · ")}</p>
+          <p class="muted">Exécution désactivée · Aucun modèle IA configuré</p>
+        </article>
+      `).join("");
+    } catch (error) {
+      agentsContainer.textContent = error.message || "Impossible de charger les agents.";
+    }
+  }
 
   async function loadMissions() {
     list.textContent = "Chargement des missions…";
@@ -2060,6 +2093,7 @@ async function renderNexusAiPage() {
         : "Session non confirmée.";
       status.className = session.authenticated ? "success-text" : "error-text";
     }
+    await loadAgents();
     await loadMissions();
   } catch (error) {
     if (status) {
