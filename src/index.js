@@ -2777,16 +2777,21 @@ export default {
     }
 
 
-    // NEXUS AI : vérification de la session 221Cloud, sans appel IA ni écriture.
-    if (path === "/api/nexus-ai/session") {
+    // NEXUS AI : routes réservées aux administrateurs connectés.
+    if (path.startsWith("/api/nexus-ai/")) {
       try {
         const user = await currentUser(request, env);
-        if (!user) return json({ error: "Vous devez être connecté." }, 401, { "Cache-Control": "no-store" });
-        const nexusResponse = await handleNexusAiRequest(request, path, user);
+        if (!user) {
+          return json({ error: "Vous devez vous connecter." }, 401, { "Cache-Control": "no-store" });
+        }
+        const nexusResponse = await handleNexusAiRequest(request, path, user, env);
         if (nexusResponse) return nexusResponse;
       } catch (error) {
-        console.error("ERREUR NEXUS AI SESSION:", error);
-        return json({ error: "Vérification de session temporairement indisponible." }, 500, { "Cache-Control": "no-store" });
+        if (error?.status === 413) {
+          return json({ error: "La demande dépasse la taille autorisée." }, 413, { "Cache-Control": "no-store" });
+        }
+        console.error("ERREUR NEXUS AI:", error);
+        return json({ error: "Le service NEXUS AI est temporairement indisponible." }, 500, { "Cache-Control": "no-store" });
       }
     }
 
