@@ -2777,7 +2777,7 @@ export default {
     }
 
 
-    // NEXUS AI : routes réservées aux administrateurs connectés.
+    // NEXUS AI : routes réservées aux comptes 221Cloud authentifiés ; les rôles métier sont contrôlés par le module NEXUS.
     if (path.startsWith("/api/nexus-ai/")) {
       try {
         const user = await currentUser(request, env);
