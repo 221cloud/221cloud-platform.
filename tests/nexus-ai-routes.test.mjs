@@ -189,7 +189,7 @@ test("le contrôle qualité vidéo détecte les scènes sans source et les liste
     "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
   );
   const mission = (await created.json()).mission;
-  const generated = ["## Scène 1 — Joueur A", "Voix off : présentation du joueur.", "", "## 3. Liste de vérifications", "À vérifier."].join("\\n");
+  const generated = ["## Scène 1 — Joueur A", "Voix off : présentation du joueur.", "", "## 3. Liste de vérifications", "À vérifier."].join("\n");
   await withExternalApis(async () => {
     const response = await handleNexusAiRequest(
       makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
