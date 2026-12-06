@@ -85,7 +85,7 @@ function makeEnv() {
   };
 }
 
-async function withExternalApis(callback) {
+async function withExternalApis(callback, generatedContent = "## 1. Résumé\\nBrouillon sourcé. [Source officielle](https://example.org/source)\\n\\n## 2. Contenu\\nÀ vérifier.\\n\\n## 3. Sources\\nSource officielle.\\n\\n## 4. Publication\\nTexte de publication.\\n\\n## 5. Validation\\nValidation humaine obligatoire.") {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -162,6 +162,29 @@ test("un éditeur crée une mission vidéo puis la génération appelle Tavily e
   assert.equal(env.runs.length, 1);
   assert.equal(env.missions[0].status, "À vérifier");
   assert.match(env.missions[0].content, /Brouillon sourcé/);
+});
+
+test("le contrôle qualité vidéo détecte les scènes sans source et les listes incomplètes", async () => {
+  const env = makeEnv();
+  const created = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/missions", "POST", {
+      mission_type: "video", title: "Jeunes talents", brief: "Préparer un classement",
+      metadata: { topic: "Top 3 jeunes talents", audience: "Supporters", duration: 2 }
+    }),
+    "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
+  );
+  const mission = (await created.json()).mission;
+  const generated = "## Scène 1 — Joueur A\\nVoix off : présentation du joueur.\\n\\n## 3. Liste de vérifications\\nÀ vérifier.";
+  await withExternalApis(async () => {
+    const response = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
+      "/api/nexus-ai/missions/" + mission.id + "/run", { id: "editor-1", role: "editor" }, env
+    );
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(data.run.output, /Scènes sans référence Tavily correspondante : ALERTE/);
+    assert.match(data.run.output, /1 détecté\\(s\\), 3 demandé\\(s\\)/);
+  }, generated);
 });
 
 test("FutPulse utilise son agent dédié et le format fourni", async () => {
