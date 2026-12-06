@@ -1,6 +1,5 @@
 import { NEXUS_AI_AGENTS } from "./nexus-ai-agents.js";
 
-// API NEXUS AI : missions persistées dans D1 et exécution via le binding Workers AI.
 const MAX_MISSION_TITLE_LENGTH = 120;
 const MAX_MISSION_BRIEF_LENGTH = 2000;
 const MAX_AI_RUNS_PER_HOUR = 10;
@@ -56,7 +55,6 @@ async function readMissionBody(request) {
   } finally {
     reader.releaseLock();
   }
-
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -71,10 +69,7 @@ async function readMissionBody(request) {
 }
 
 function noStoreJson(data, status = 200) {
-  return Response.json(data, {
-    status,
-    headers: { "Cache-Control": "no-store" }
-  });
+  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function handleNexusAiRequest(request, path, user, env) {
@@ -82,24 +77,17 @@ export async function handleNexusAiRequest(request, path, user, env) {
 
   const role = String(user?.role || "").trim().toLowerCase();
   if (role !== "admin") {
-    return noStoreJson(
-      { error: "Accès réservé aux administrateurs." },
-      user ? 403 : 401
-    );
+    return noStoreJson({ error: "Accès réservé aux administrateurs." }, user ? 403 : 401);
   }
 
   if (path === "/api/nexus-ai/session") {
-    if (request.method !== "GET") {
-      return noStoreJson({ error: "Méthode non autorisée." }, 405);
-    }
+    if (request.method !== "GET") return noStoreJson({ error: "Méthode non autorisée." }, 405);
     return noStoreJson({ service: "nexus-ai-engine", authenticated: true, role });
   }
 
   if (path === "/api/nexus-ai/agents") {
-    if (request.method !== "GET") {
-      return noStoreJson({ error: "Méthode non autorisée." }, 405);
-    }
-    const agents = NEXUS_AI_AGENTS.map((agent) => ({
+    if (request.method !== "GET") return noStoreJson({ error: "Méthode non autorisée." }, 405);
+    const agents = NEXUS_AI_AGENTS.map(agent => ({
       id: agent.id,
       name: agent.name,
       category: agent.category,
@@ -114,11 +102,9 @@ export async function handleNexusAiRequest(request, path, user, env) {
     return noStoreJson({ agents });
   }
 
-  const runMatch = path.match(/^\\/api\\/nexus-ai\\/missions\\/([a-zA-Z0-9-]{1,64})\\/run$/);
+  const runMatch = path.match(new RegExp("^/api/nexus-ai/missions/([a-zA-Z0-9-]{1,64})/run$"));
   if (runMatch) {
-    if (request.method !== "POST") {
-      return noStoreJson({ error: "Méthode non autorisée." }, 405);
-    }
+    if (request.method !== "POST") return noStoreJson({ error: "Méthode non autorisée." }, 405);
     await ensureNexusAiSchema(env);
     const mission = await env.DB.prepare(
       "SELECT id, title, brief, status, created_at FROM nexus_ai_missions WHERE id = ? LIMIT 1"
@@ -128,19 +114,15 @@ export async function handleNexusAiRequest(request, path, user, env) {
     const agent = NEXUS_AI_AGENTS.find(item => item.id === "mission-video" && item.executionEnabled);
     if (!agent) return noStoreJson({ error: "Cet agent n'est pas activé." }, 503);
     if (!env.AI || typeof env.AI.run !== "function") {
-      return noStoreJson({
-        error: "Le service Workers AI n'est pas relié à cet environnement. Vérifiez la liaison AI dans Cloudflare."
-      }, 503);
+      return noStoreJson({ error: "Le service Workers AI n'est pas relié à cet environnement. Vérifiez la liaison AI dans Cloudflare." }, 503);
     }
 
     const userId = String(user.id || "admin");
     const usage = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM nexus_ai_runs WHERE created_by = ? AND created_at >= datetime('now', '-1 hour')"
+      "SELECT COUNT(*) AS total FROM nexus_ai_runs WHERE created_by = ? AND julianday(created_at) >= julianday('now', '-1 hour')"
     ).bind(userId).first();
     if (Number(usage?.total || 0) >= MAX_AI_RUNS_PER_HOUR) {
-      return noStoreJson({
-        error: "Limite de sécurité atteinte : 10 générations par heure pour ce compte. Réessayez plus tard."
-      }, 429);
+      return noStoreJson({ error: "Limite de sécurité atteinte : 10 générations par heure pour ce compte. Réessayez plus tard." }, 429);
     }
 
     const model = String(env.NEXUS_AI_MODEL || agent.model);
@@ -156,7 +138,7 @@ export async function handleNexusAiRequest(request, path, user, env) {
               "Titre : " + mission.title,
               "Brief : " + mission.brief,
               "Rédige un résultat concret, précis et structuré selon tes quatre parties."
-            ].join("\\n\\n")
+            ].join(String.fromCharCode(10, 10))
           }
         ],
         temperature: agent.temperature,
@@ -164,21 +146,16 @@ export async function handleNexusAiRequest(request, path, user, env) {
       });
     } catch (error) {
       console.error("NEXUS AI generation failed:", error?.message || error);
-      return noStoreJson({
-        error: "La génération IA a échoué. Vérifiez le service Workers AI et réessayez."
-      }, 502);
+      return noStoreJson({ error: "La génération IA a échoué. Vérifiez le service Workers AI et réessayez." }, 502);
     }
 
-    const output = typeof generated?.response === "string"
-      ? generated.response.trim()
-      : "";
-    if (!output) {
-      return noStoreJson({ error: "Le modèle IA n'a pas renvoyé de texte. Réessayez." }, 502);
-    }
+    const output = typeof generated?.response === "string" ? generated.response.trim() : "";
+    if (!output) return noStoreJson({ error: "Le modèle IA n'a pas renvoyé de texte. Réessayez." }, 502);
 
     const run = {
       id: crypto.randomUUID(),
       mission_id: mission.id,
+      mission_title: mission.title,
       model,
       output,
       created_at: new Date().toISOString()
@@ -191,14 +168,12 @@ export async function handleNexusAiRequest(request, path, user, env) {
       run,
       humanValidationRequired: true,
       notice: "Contenu généré par IA. Vérifiez les faits, les droits et le script avant toute utilisation ou publication."
-    }, 200);
+    });
   }
 
-  const prepareMatch = path.match(/^\\/api\\/nexus-ai\\/missions\\/([a-zA-Z0-9-]{1,64})\\/prepare$/);
+  const prepareMatch = path.match(new RegExp("^/api/nexus-ai/missions/([a-zA-Z0-9-]{1,64})/prepare$"));
   if (prepareMatch) {
-    if (request.method !== "POST") {
-      return noStoreJson({ error: "Méthode non autorisée." }, 405);
-    }
+    if (request.method !== "POST") return noStoreJson({ error: "Méthode non autorisée." }, 405);
     await ensureNexusAiSchema(env);
     const mission = await env.DB.prepare(
       "SELECT id, title, brief, status, created_at FROM nexus_ai_missions WHERE id = ? LIMIT 1"
