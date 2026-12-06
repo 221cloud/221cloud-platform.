@@ -39,7 +39,7 @@ on:
       - .github/workflows/nexus-android-apk.yml
 
 concurrency:
-  group: nexus-ai-android-apk
+  group: nexus-ai-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
