@@ -6,13 +6,21 @@ function safeText(value, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-async function postJson(url, payload, headers = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(55000)
-  });
+async function postJson(url, payload, headers = {}, service = "EXTERNAL") {
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(55000)
+    });
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      throw new Error(service + "_TIMEOUT: délai de 55 secondes dépassé.");
+    }
+    throw new Error(service + "_NETWORK_ERROR: " + safeText(error?.message || "échec réseau", 300));
+  }
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; }
@@ -142,7 +150,7 @@ export async function generateNexusDraft({ request, env, mission }) {
     max_results: 6,
     include_answer: false,
     include_raw_content: false
-  });
+  }, {}, "TAVILY");
   const results = Array.isArray(search.results)
     ? search.results.filter(item => typeof item.url === "string" && /^https?:\/\//i.test(item.url) && item.title)
     : [];
@@ -198,7 +206,7 @@ export async function generateNexusDraft({ request, env, mission }) {
     Authorization: "Bearer " + openrouterKey,
     "HTTP-Referer": "https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/",
     "X-Title": "NEXUS AI"
-  });
+  }, "OPENROUTER");
   const message = completion?.choices?.[0]?.message?.content;
   const output = Array.isArray(message)
     ? message.map(part => typeof part?.text === "string" ? part.text : "").join("\n").trim()
