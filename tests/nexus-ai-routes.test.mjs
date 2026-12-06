@@ -203,6 +203,14 @@ test("seul l'administrateur peut consulter la liste des comptes et rôles", asyn
   assert.equal(reader.status, 403);
 });
 
+test("un administrateur ne peut pas retirer son propre rôle administrateur", async () => {
+  const response = await handleNexusAiRequest(
+    makeRequest("/api/nexus-ai/roles/admin-1", "PUT", { role: "lecteur" }),
+    "/api/nexus-ai/roles/admin-1", { id: "admin-1", role: "admin" }, makeEnv()
+  );
+  assert.equal(response.status, 409);
+});
+
 test("un éditeur ne peut pas attribuer les rôles", async () => {
   const response = await handleNexusAiRequest(
     makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
