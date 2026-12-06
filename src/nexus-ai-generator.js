@@ -41,7 +41,7 @@ function formatSearchResults(results) {
     "Source " + (index + 1),
     "Titre : " + safeText(item.title, 300),
     "URL : " + safeText(item.url, 1500),
-    "Date : " + safeText(item.published_date, 80) || "Non précisée",
+    "Date : " + (safeText(item.published_date, 80) || "Non précisée"),
     "Extrait : " + safeText(item.content, 1800)
   ].join("\n")).join("\n\n");
 }
