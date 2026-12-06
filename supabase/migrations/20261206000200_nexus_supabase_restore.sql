@@ -42,6 +42,34 @@ create policy mission_runs_insert_admin_or_editor
 grant select, insert on public.mission_runs to authenticated;
 grant update (brief, metadata, content, status) on public.missions to authenticated;
 
+-- Accept both legacy spellings observed in existing NEXUS profiles.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles
+  add constraint profiles_role_check
+  check (role in ('administrateur', 'editeur', 'editor', 'lecteur'));
+
+drop policy if exists missions_insert_admin_or_editor on public.missions;
+create policy missions_insert_admin_or_editor
+  on public.missions for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and (select public.current_nexus_role()) in ('administrateur', 'editeur', 'editor')
+  );
+
+drop policy if exists missions_update_admin_or_editor on public.missions;
+create policy missions_update_admin_or_editor
+  on public.missions for update to authenticated
+  using ((select public.current_nexus_role()) in ('administrateur', 'editeur', 'editor'))
+  with check ((select public.current_nexus_role()) in ('administrateur', 'editeur', 'editor'));
+
+drop policy if exists mission_runs_insert_admin_or_editor on public.mission_runs;
+create policy mission_runs_insert_admin_or_editor
+  on public.mission_runs for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and (select public.current_nexus_role()) in ('administrateur', 'editeur', 'editor')
+  );
+
 -- Admin-only member directory and role management. The functions expose no
 -- password hashes or auth tokens and cannot be called by anonymous users.
 create or replace function public.list_nexus_members()
