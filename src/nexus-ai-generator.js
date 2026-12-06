@@ -59,33 +59,49 @@ function sourceLinks(text, results) {
 }
 
 
-function buildVideoQualitySection(text, referenceDate, results) {
+function buildVideoQualitySection(text, referenceDate, results, topic) {
   const allowed = new Set(results.map(item => item.url));
-  const headings = [...text.matchAll(/^\\s*(?:#{1,6}\\s*)?(?:scène|scene)\\s+(\\d+)\\s*[–—:-]\\s*(.+?)\\s*$/gim)];
-  const rows = text.split(/\\r?\\n/).filter(line => /^\\s*\\|/.test(line)).map(line => line.trim().replace(/^\\|+|\\|+$/g, "").split("|").map(cell => cell.trim())).filter(cells => cells.length >= 2 && /^\\d+$/.test(cells[0]));
-  const subjects = headings.length ? headings.map(m => m[2]) : rows.map(row => row[1]);
-  const normalize = value => String(value || "").normalize("NFKD").replace(/\\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const seen = new Set(), duplicates = [];
+  const headings = [...text.matchAll(/^\s*(?:#{1,6}\s*)?(?:scène|scene)\s+(\d+)\s*[–—:-]\s*(.+?)\s*$/gim)];
+  const rows = text.split(/\r?\n/)
+    .filter(line => /^\s*\|/.test(line))
+    .map(line => line.trim().replace(/^\|+|\|+$/g, "").split("|").map(cell => cell.trim()))
+    .filter(cells => cells.length >= 2 && /^\d+$/.test(cells[0]));
+  const subjects = headings.length ? headings.map(match => match[2]) : rows.map(row => row[1]);
+  const normalize = value => String(value || "").normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const seen = new Set();
+  const duplicates = [];
   for (const subject of subjects) {
-    const key = normalize(subject.replace(/\\([^)]*\\)/g, ""));
+    const key = normalize(subject.replace(/\([^)]*\)/g, ""));
     if (key && seen.has(key) && !duplicates.includes(subject)) duplicates.push(subject);
     if (key) seen.add(key);
   }
-  const hasAllowedLink = block => [...block.matchAll(/\\[[^\\]]+\\]\\((https?:\\/\\/[^)\\s]+)\\)/gi)].some(m => allowed.has(m[1]));
+  const hasAllowedLink = block => [...block.matchAll(/\[[^\]]+\]\((https?:\/\/[^)\s]+)\)/gi)]
+    .some(match => allowed.has(match[1]));
   const missing = [];
   if (headings.length) {
     for (let i = 0; i < headings.length; i++) {
       const start = headings[i].index;
       const end = i + 1 < headings.length ? headings[i + 1].index : text.length;
-      if (!hasAllowedLink(text.slice(start, end))) missing.push("Scène " + headings[i][1] + " — " + headings[i][2]);
+      if (!hasAllowedLink(text.slice(start, end))) {
+        missing.push("Scène " + headings[i][1] + " — " + headings[i][2]);
+      }
     }
   } else {
-    for (const row of rows) if (!hasAllowedLink(row[row.length - 1])) missing.push("Scène " + row[0] + " — " + row[1]);
+    for (const row of rows) {
+      if (!hasAllowedLink(row[row.length - 1])) missing.push("Scène " + row[0] + " — " + row[1]);
+    }
   }
-  const countMatch = text.match(/\\b(?:top\\s*)?(\\d{1,2})\\s+(?:jeunes?\\s+)?(?:talents?|joueurs?|joueuses?|personnes|raisons|conseils|étapes|idées)\\b/i);
+  const countMatch = String(topic || "").match(/\b(?:top\s*)?(\d{1,2})\s+(?:jeunes?\s+)?(?:talents?|joueurs?|joueuses?|personnes|raisons|conseils|étapes|idées)\b/i);
   const expected = countMatch ? Number(countMatch[1]) : null;
   const actual = subjects.length ? new Set(subjects.map(normalize).filter(Boolean)).size : null;
-  const future = [...text.matchAll(/\\b(\\d{4}-\\d{2}-\\d{2})\\b/g)].map(m => m[1]).filter(date => date > referenceDate);
+  const future = [...text.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g)]
+    .map(match => match[1]).filter(date => date > referenceDate);
+  const months = { janvier:1, février:2, fevrier:2, mars:3, avril:4, mai:5, juin:6, juillet:7, août:8, aout:8, septembre:9, octobre:10, novembre:11, décembre:12, decembre:12 };
+  for (const match of text.matchAll(/\b(\d{1,2})\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(\d{4})\b/gi)) {
+    const value = new Date(Date.UTC(Number(match[3]), months[match[2].toLowerCase()] - 1, Number(match[1])));
+    if (!Number.isNaN(value.getTime()) && value.toISOString().slice(0, 10) > referenceDate) future.push(match[0]);
+  }
   return [
     "## Contrôle qualité automatique NEXUS",
     "",
@@ -190,7 +206,7 @@ export async function generateNexusDraft({ request, env, mission }) {
   if (!output) throw new Error("OpenRouter n'a renvoyé aucun contenu exploitable.");
 
   const sources = sourceLinks(output, results);
-  const quality = type === "video" ? buildVideoQualitySection(output, date, results) : "";
+  const quality = type === "video" ? buildVideoQualitySection(output, date, results, topic) : "";
   const finalOutput = quality ? output + "\n\n" + quality : output;
   return {
     output: finalOutput,
