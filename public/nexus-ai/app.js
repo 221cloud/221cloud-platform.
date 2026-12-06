@@ -44,7 +44,7 @@ async function loadRoles() {
   const data=await api("/api/nexus-ai/roles");
   const members=data.members||[];
   $("#roles-list").innerHTML=members.map(member=>{
-    const options=[["administrateur","Administrateur"],["editeur","Éditeur"],["lecteur","Lecteur"],["non_configure","Non configuré"]]
+    const options=(member.role==="non_configure"?'<option value="non_configure" selected disabled>Choisir un rôle</option>':"")+[["administrateur","Administrateur"],["editeur","Éditeur"],["lecteur","Lecteur"]]
       .map(([value,label])=>'<option value="'+value+'" '+(member.role===value?"selected":"")+'>'+label+'</option>').join("");
     return '<div class="role-row"><div><strong>'+escapeHtml(member.full_name||member.email||member.id)+'</strong><small>'+escapeHtml(member.email)+' · compte 221 Cloud : '+escapeHtml(member.platform_role)+'</small></div><select data-role-select="'+escapeHtml(member.id)+'">'+options+'</select><button type="button" data-save-role="'+escapeHtml(member.id)+'">Enregistrer</button></div>';
   }).join("")||'<p class="muted">Aucun compte actif trouvé.</p>';
