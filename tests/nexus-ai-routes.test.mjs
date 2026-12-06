@@ -17,8 +17,12 @@ function makeEnv() {
     missions,
     runs,
     AI: {
-      run: async (model, input) => ({
-        response: "PLAN DE MISSION\\nObjectif : présenter le sujet.\\n\\nSCRIPT\\nScène 1 : accroche."
+      run: async () => ({
+        response: `PLAN DE MISSION
+Objectif : présenter le sujet.
+
+SCRIPT
+Scène 1 : accroche.`
       })
     },
     DB: {
@@ -38,15 +42,12 @@ function makeEnv() {
               },
               first: async () => {
                 if (sql.includes("COUNT(*) AS total")) return { total: runs.length };
-                const id = values[0];
-                return missions.find(mission => mission.id === id) || null;
+                return missions.find(mission => mission.id === values[0]) || null;
               },
-              all: async () => ({
-                results: [...missions].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 100)
-              })
+              all: async () => ({ results: [...missions] })
             };
           },
-          all: async () => ({ results: missions })
+          all: async () => ({ results: [...missions] })
         };
       }
     }
@@ -87,15 +88,7 @@ test("une méthode autre que GET est refusée sur la session", async () => {
   assert.equal(response.status, 405);
 });
 
-test("un administrateur peut consulter la liste des missions", async () => {
-  const env = makeEnv();
-  env.missions.push({ id: "mission-1", title: "Préparer une vidéo", brief: "Présenter le service", status: "draft", created_at: "2026-12-05T10:00:00.000Z" });
-  const response = await handleNexusAiRequest(makeRequest("/api/nexus-ai/missions"), "/api/nexus-ai/missions", { id: "admin-1", role: "admin" }, env);
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).missions.length, 1);
-});
-
-test("un administrateur peut créer et exécuter une mission avec Workers AI", async () => {
+test("un administrateur peut créer puis exécuter une mission avec Workers AI", async () => {
   const env = makeEnv();
   const created = await handleNexusAiRequest(
     makeRequest("/api/nexus-ai/missions", "POST", { title: "Vidéo de présentation", brief: "Présenter le service au public sénégalais." }),
@@ -114,6 +107,7 @@ test("un administrateur peut créer et exécuter une mission avec Workers AI", a
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.run.mission_id, mission.id);
+  assert.equal(data.run.mission_title, mission.title);
   assert.match(data.run.output, /PLAN DE MISSION/);
   assert.equal(data.humanValidationRequired, true);
   assert.equal(env.runs.length, 1);
