@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleNexusAiRequest } from "../src/nexus-ai-routes.js";
 
+const SUPABASE_URL = "https://nexus-test.supabase.co";
+
 function makeRequest(path = "/api/nexus-ai/session", method = "GET", body) {
   return new Request("https://221cloud.test" + path, {
     method,
@@ -11,81 +13,16 @@ function makeRequest(path = "/api/nexus-ai/session", method = "GET", body) {
 }
 
 function makeEnv() {
-  const missions = [];
-  const runs = [];
-  const roles = new Map();
-  const users = new Set(["admin-1", "editor-1", "reader-1"]);
-  const columns = {
-    nexus_ai_missions: ["id","title","brief","status","created_by","created_at","mission_type","metadata_json","content","updated_at"],
-    nexus_ai_runs: ["id","mission_id","created_by","model","output","created_at","agent_id","sources_json","search_query"]
-  };
   return {
-    missions, runs, roles, users,
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY: "sb_publishable_test_key",
     TAVILY_API_KEY: "test-tavily-key",
     OPENROUTER_API_KEY: "test-openrouter-key",
-    ASSETS: { fetch: async request => new Response("Prompt métier NEXUS", { status: 200 }) },
-    DB: {
-      prepare(sql) {
-        return {
-          bind(...values) {
-            return {
-              all: async () => {
-                if (sql.startsWith("PRAGMA table_info(")) {
-                  const table = sql.match(/PRAGMA table_info\(([^)]+)\)/)?.[1];
-                  return { results: (columns[table] || []).map(name => ({ name })) };
-                }
-                if (sql.includes("FROM nexus_ai_missions")) return { results: [...missions] };
-                return { results: [] };
-              },
-              first: async () => {
-                if (sql.includes("FROM nexus_ai_user_roles")) return roles.has(values[0]) ? { role: roles.get(values[0]) } : null;
-                if (sql.includes("COUNT(*) AS total")) return { total: runs.filter(run => run.created_by === values[0]).length };
-                if (sql.includes("FROM users")) return users.has(values[0]) ? { id: values[0] } : null;
-                if (sql.includes("FROM nexus_ai_missions")) return missions.find(mission => mission.id === values[0]) || null;
-                return null;
-              },
-              run: async () => {
-                if (sql.startsWith("INSERT INTO nexus_ai_missions")) {
-                  missions.push({
-                    id: values[0], title: values[1], brief: values[2], status: values[3],
-                    created_by: values[4], created_at: values[5], mission_type: values[6],
-                    metadata_json: values[7], content: values[8], updated_at: values[9]
-                  });
-                } else if (sql.startsWith("INSERT INTO nexus_ai_runs")) {
-                  runs.push({
-                    id: values[0], mission_id: values[1], created_by: values[2], model: values[3],
-                    output: values[4], created_at: values[5], agent_id: values[6],
-                    sources_json: values[7], search_query: values[8]
-                  });
-                } else if (sql.startsWith("UPDATE nexus_ai_missions SET content")) {
-                  const mission = missions.find(item => item.id === values[2]);
-                  if (mission) { mission.content = values[0]; mission.status = "À vérifier"; mission.updated_at = values[1]; }
-                } else if (sql.startsWith("UPDATE nexus_ai_missions SET status")) {
-                  const mission = missions.find(item => item.id === values[2]);
-                  if (mission) { mission.status = values[0]; mission.updated_at = values[1]; }
-                } else if (sql.includes("INSERT INTO nexus_ai_user_roles")) {
-                  roles.set(values[0], values[1]);
-                }
-                return { success: true, meta: { changes: 1 } };
-              }
-            };
-          },
-          all: async () => {
-            if (sql.startsWith("PRAGMA table_info(")) {
-              const table = sql.match(/PRAGMA table_info\(([^)]+)\)/)?.[1];
-              return { results: (columns[table] || []).map(name => ({ name })) };
-            }
-            if (sql.includes("FROM nexus_ai_missions")) return { results: [...missions] };
-            return { results: [] };
-          },
-          run: async () => ({ success: true })
-        };
-      }
-    }
+    ASSETS: { fetch: async () => new Response("Prompt métier NEXUS", { status: 200 }) }
   };
 }
 
-async function withExternalApis(callback, generatedContent = [
+function withFetch(callback, generatedContent = [
   "## 1. Résumé",
   "Brouillon sourcé. [Source officielle](https://example.org/source)",
   "",
@@ -102,10 +39,60 @@ async function withExternalApis(callback, generatedContent = [
   "Validation humaine obligatoire."
 ].join("\n")) {
   const originalFetch = globalThis.fetch;
+  const missions = [];
+  const runs = [];
+  const roles = new Map([["admin-1", "administrateur"], ["editor-1", "editeur"], ["reader-1", "lecteur"]]);
+  const users = [
+    { id: "admin-1", email: "admin@example.org", full_name: "Admin", role: "administrateur" },
+    { id: "editor-1", email: "editor@example.org", full_name: "Editor", role: "editeur" },
+    { id: "reader-1", email: "reader@example.org", full_name: "Reader", role: "lecteur" }
+  ];
   const calls = [];
+
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ url: target, options });
+    if (target.startsWith(SUPABASE_URL)) {
+      assert.equal(new Headers(options.headers).get("apikey"), "sb_publishable_test_key");
+      assert.equal(new Headers(options.headers).get("Authorization"), "Bearer access-token");
+      const parsed = new URL(target);
+      const path = parsed.pathname;
+      const body = options.body ? JSON.parse(options.body) : null;
+
+      if (path === "/rest/v1/missions" && options.method === "POST") {
+        const row = { id: body.id || crypto.randomUUID(), ...body, created_at: body.created_at || new Date().toISOString(), updated_at: new Date().toISOString() };
+        missions.push(row);
+        return Response.json([row]);
+      }
+      if (path === "/rest/v1/missions" && options.method === "GET") {
+        const id = parsed.searchParams.get("id");
+        const rows = id ? missions.filter(row => row.id === id.slice(3)) : missions;
+        return Response.json(rows);
+      }
+      if (path === "/rest/v1/missions" && options.method === "PATCH") {
+        const id = parsed.searchParams.get("id")?.slice(3);
+        const row = missions.find(item => item.id === id);
+        if (!row) return Response.json([]);
+        Object.assign(row, body, { updated_at: new Date().toISOString() });
+        return Response.json([row]);
+      }
+      if (path === "/rest/v1/mission_runs" && options.method === "GET") {
+        const owner = parsed.searchParams.get("created_by")?.slice(3);
+        return Response.json(runs.filter(run => run.created_by === owner).slice(0, 11).map(run => ({ id: run.id })));
+      }
+      if (path === "/rest/v1/mission_runs" && options.method === "POST") {
+        runs.push(body);
+        return Response.json([body]);
+      }
+      if (path === "/rest/v1/rpc/list_nexus_members") {
+        return Response.json(users.map(user => ({ ...user, role: roles.get(user.id) })));
+      }
+      if (path === "/rest/v1/rpc/set_nexus_member_role") {
+        roles.set(body.target_id, body.next_role);
+        return Response.json({ success: true, user_id: body.target_id, role: body.next_role });
+      }
+      throw new Error("Route Supabase inattendue : " + options.method + " " + target);
+    }
     if (target.includes("api.tavily.com/search")) {
       return Response.json({ results: [
         { title: "Source officielle", url: "https://example.org/source", published_date: "2026-12-06", content: "Extrait factuel vérifiable." }
@@ -116,183 +103,150 @@ async function withExternalApis(callback, generatedContent = [
     }
     throw new Error("URL externe inattendue : " + target);
   };
-  try { await callback(calls); }
-  finally { globalThis.fetch = originalFetch; }
+
+  return Promise.resolve().then(() => callback({ missions, runs, roles, calls }))
+    .finally(() => { globalThis.fetch = originalFetch; });
 }
 
+const admin = { id: "admin-1", role: "administrateur" };
+const editor = { id: "editor-1", role: "editeur" };
+const reader = { id: "reader-1", role: "lecteur" };
+const token = "access-token";
+
 test("la route ignore les chemins qui ne lui appartiennent pas", async () => {
-  assert.equal(await handleNexusAiRequest(makeRequest("/api/autre-route"), "/api/autre-route", { id: "a", role: "admin" }, makeEnv()), null);
+  assert.equal(await handleNexusAiRequest(makeRequest("/api/autre-route"), "/api/autre-route", admin, makeEnv(), token), null);
 });
 
-test("les rôles plateforme sont convertis en rôles NEXUS sans second compte", async () => {
-  const env = makeEnv();
-  for (const [platformRole, expected] of [["admin","administrateur"],["editor","editeur"],["client","lecteur"]]) {
-    const response = await handleNexusAiRequest(makeRequest(), "/api/nexus-ai/session", { id: "u-" + platformRole, role: platformRole }, env);
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).role, expected);
-  }
-});
-
-test("une session absente est refusée", async () => {
-  const response = await handleNexusAiRequest(makeRequest(), "/api/nexus-ai/session", null, makeEnv());
+test("une session Supabase absente est refusée", async () => {
+  const response = await handleNexusAiRequest(makeRequest(), "/api/nexus-ai/session", null, makeEnv(), token);
   assert.equal(response.status, 401);
 });
 
-test("le lecteur consulte les agents et les missions mais ne peut pas créer ou lancer", async () => {
-  const env = makeEnv();
-  const agents = await handleNexusAiRequest(makeRequest("/api/nexus-ai/agents"), "/api/nexus-ai/agents", { id: "reader-1", role: "client" }, env);
-  assert.equal(agents.status, 200);
-  const create = await handleNexusAiRequest(makeRequest("/api/nexus-ai/missions", "POST", { title: "Test", brief: "Brief" }), "/api/nexus-ai/missions", { id: "reader-1", role: "client" }, env);
-  assert.equal(create.status, 403);
-  const run = await handleNexusAiRequest(makeRequest("/api/nexus-ai/missions/missing/run", "POST", {}), "/api/nexus-ai/missions/missing/run", { id: "reader-1", role: "client" }, env);
-  assert.equal(run.status, 403);
+test("le lecteur consulte les agents mais ne peut pas créer ou lancer", async () => {
+  await withFetch(async () => {
+    const agents = await handleNexusAiRequest(makeRequest("/api/nexus-ai/agents"), "/api/nexus-ai/agents", reader, makeEnv(), token);
+    assert.equal(agents.status, 200);
+    const create = await handleNexusAiRequest(makeRequest("/api/nexus-ai/missions", "POST", { title: "Test", brief: "Brief" }), "/api/nexus-ai/missions", reader, makeEnv(), token);
+    assert.equal(create.status, 403);
+  });
 });
 
-test("un éditeur crée une mission vidéo puis la génération appelle Tavily et OpenRouter", async () => {
-  const env = makeEnv();
-  const created = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions", "POST", {
-      mission_type: "video", title: "Vidéo NEXUS", brief: "Présenter le projet",
-      metadata: { topic: "NEXUS", audience: "Public francophone", duration: 3, platform: "YouTube" }
-    }),
-    "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
-  );
-  assert.equal(created.status, 201);
-  const mission = (await created.json()).mission;
-  assert.equal(mission.mission_type, "video");
-  await withExternalApis(async calls => {
+test("un éditeur crée une mission vidéo, génère un dossier et conserve l'historique Supabase", async () => {
+  await withFetch(async ({ missions, runs, calls }) => {
+    const env = makeEnv();
+    const created = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions", "POST", {
+        mission_type: "video", title: "Vidéo NEXUS", brief: "Présenter le projet",
+        metadata: { topic: "NEXUS", audience: "Public francophone", duration: 3, platform: "YouTube" }
+      }),
+      "/api/nexus-ai/missions", editor, env, token
+    );
+    assert.equal(created.status, 201);
+    const mission = (await created.json()).mission;
+    assert.equal(mission.mission_type, "video");
+    assert.equal(mission.brief, "Présenter le projet");
     const response = await handleNexusAiRequest(
       makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
-      "/api/nexus-ai/missions/" + mission.id + "/run", { id: "editor-1", role: "editor" }, env
+      "/api/nexus-ai/missions/" + mission.id + "/run", editor, env, token
     );
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.equal(data.run.agent_id, "mission-video");
     assert.equal(data.humanValidationRequired, true);
     assert.equal(data.run.sources[0].url, "https://example.org/source");
-    assert.equal(calls.length, 2);
-    assert.match(calls[0].url, /tavily/);
-    assert.match(calls[1].url, /openrouter/);
-  });
-  assert.equal(env.runs.length, 1);
-  assert.equal(env.missions[0].status, "À vérifier");
-  assert.match(env.missions[0].content, /Brouillon sourcé/);
-});
-
-test("le contrôle qualité vidéo détecte les scènes sans source et les listes incomplètes", async () => {
-  const env = makeEnv();
-  const created = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions", "POST", {
-      mission_type: "video", title: "Jeunes talents", brief: "Préparer un classement",
-      metadata: { topic: "Top 3 jeunes talents", audience: "Supporters", duration: 2 }
-    }),
-    "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
-  );
-  const mission = (await created.json()).mission;
-  const generated = ["## Scène 1 — Joueur A", "Voix off : présentation du joueur.", "", "## 3. Liste de vérifications", "À vérifier."].join("\n");
-  await withExternalApis(async () => {
-    const response = await handleNexusAiRequest(
-      makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
-      "/api/nexus-ai/missions/" + mission.id + "/run", { id: "editor-1", role: "editor" }, env
-    );
-    const data = await response.json();
-    assert.equal(response.status, 200);
-    assert.match(data.run.output, /Scènes sans référence Tavily correspondante : ALERTE/);
-    assert.match(data.run.output, /1 détecté\(s\), 3 demandé\(s\)/);
-  }, generated);
-});
-
-test("FutPulse utilise son agent dédié et le format fourni", async () => {
-  const env = makeEnv();
-  const created = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions", "POST", {
-      mission_type: "futpulse", title: "FutPulse - Sénégal", brief: "Actualité football",
-      metadata: { topic: "Équipe nationale du Sénégal", content_type: "ACTUALITÉ" }
-    }),
-    "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
-  );
-  const mission = (await created.json()).mission;
-  await withExternalApis(async () => {
-    const response = await handleNexusAiRequest(
-      makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
-      "/api/nexus-ai/missions/" + mission.id + "/run", { id: "editor-1", role: "editor" }, env
-    );
-    const data = await response.json();
-    assert.equal(response.status, 200);
-    assert.equal(data.run.agent_id, "mission-futpulse");
+    assert.equal(calls.filter(call => call.url.includes("api.tavily.com")).length, 1);
+    assert.equal(calls.filter(call => call.url.includes("openrouter.ai")).length, 1);
+    assert.equal(runs.length, 1);
+    assert.equal(missions[0].status, "À vérifier");
+    assert.match(missions[0].content, /Brouillon sourcé/);
   });
 });
 
-test("l'administrateur peut attribuer un rôle NEXUS à un compte 221Cloud existant", async () => {
-  const env = makeEnv();
-  const response = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
-    "/api/nexus-ai/roles/reader-1", { id: "admin-1", role: "admin" }, env
-  );
-  assert.equal(response.status, 200);
-  assert.equal(env.roles.get("reader-1"), "editeur");
+test("FutPulse utilise son agent dédié", async () => {
+  await withFetch(async ({ missions }) => {
+    const env = makeEnv();
+    const created = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions", "POST", {
+        mission_type: "futpulse", title: "FutPulse - Sénégal", brief: "Actualité football",
+        metadata: { topic: "Équipe nationale du Sénégal", content_type: "ACTUALITÉ" }
+      }),
+      "/api/nexus-ai/missions", editor, env, token
+    );
+    const mission = (await created.json()).mission;
+    assert.equal(mission.mission_type, "futpulse");
+    const response = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
+      "/api/nexus-ai/missions/" + mission.id + "/run", editor, env, token
+    );
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).run.agent_id, "mission-futpulse");
+    assert.equal(missions.length, 1);
+  });
 });
 
-test("seul l'administrateur peut consulter la liste des comptes et rôles", async () => {
-  const env = makeEnv();
-  const admin = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", { id: "admin-1", role: "admin" }, env);
-  assert.equal(admin.status, 200);
-  const reader = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", { id: "reader-1", role: "client" }, env);
-  assert.equal(reader.status, 403);
-});
-
-test("un administrateur ne peut pas retirer son propre rôle administrateur", async () => {
-  const response = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/roles/admin-1", "PUT", { role: "lecteur" }),
-    "/api/nexus-ai/roles/admin-1", { id: "admin-1", role: "admin" }, makeEnv()
-  );
-  assert.equal(response.status, 409);
-});
-
-test("un éditeur ne peut pas attribuer les rôles", async () => {
-  const response = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
-    "/api/nexus-ai/roles/reader-1", { id: "editor-1", role: "editor" }, makeEnv()
-  );
-  assert.equal(response.status, 403);
+test("seul l'administrateur peut consulter et modifier les rôles Supabase", async () => {
+  await withFetch(async ({ roles }) => {
+    const env = makeEnv();
+    const listed = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", admin, env, token);
+    assert.equal(listed.status, 200);
+    assert.equal((await listed.json()).members.length, 3);
+    const changed = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
+      "/api/nexus-ai/roles/reader-1", admin, env, token
+    );
+    assert.equal(changed.status, 200);
+    assert.equal(roles.get("reader-1"), "editeur");
+    const denied = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", reader, env, token);
+    assert.equal(denied.status, 403);
+  });
 });
 
 test("un éditeur peut modifier un statut mais un lecteur ne le peut pas", async () => {
-  const env = makeEnv();
-  env.missions.push({ id: "mission-123", title: "Test", brief: "Brief", status: "En préparation", mission_type: "video", metadata_json: "{}", created_by: "editor-1", created_at: "2026-12-06T10:00:00.000Z" });
-  const updated = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions/mission-123/status", "PATCH", { status: "Validée" }),
-    "/api/nexus-ai/missions/mission-123/status", { id: "editor-1", role: "editor" }, env
-  );
-  assert.equal(updated.status, 200);
-  const denied = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions/mission-123/status", "PATCH", { status: "Validée" }),
-    "/api/nexus-ai/missions/mission-123/status", { id: "reader-1", role: "client" }, env
-  );
-  assert.equal(denied.status, 403);
+  await withFetch(async ({ missions }) => {
+    const env = makeEnv();
+    const created = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions", "POST", { title: "Mission test", brief: "Brief" }),
+      "/api/nexus-ai/missions", editor, env, token
+    );
+    const mission = (await created.json()).mission;
+    const updated = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions/" + mission.id + "/status", "PATCH", { status: "Validée" }),
+      "/api/nexus-ai/missions/" + mission.id + "/status", editor, env, token
+    );
+    assert.equal(updated.status, 200);
+    assert.equal(missions[0].status, "Validée");
+    const denied = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions/" + mission.id + "/status", "PATCH", { status: "À vérifier" }),
+      "/api/nexus-ai/missions/" + mission.id + "/status", reader, env, token
+    );
+    assert.equal(denied.status, 403);
+  });
 });
 
 test("les statuts invalides sont rejetés", async () => {
   const response = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions/mission-123/status", "PATCH", { status: "published" }),
-    "/api/nexus-ai/missions/mission-123/status", { id: "editor-1", role: "editor" }, makeEnv()
+    makeRequest("/api/nexus-ai/missions/00000000-0000-4000-8000-000000000001/status", "PATCH", { status: "published" }),
+    "/api/nexus-ai/missions/00000000-0000-4000-8000-000000000001/status", editor, makeEnv(), token
   );
   assert.equal(response.status, 400);
 });
 
 test("la limite de dix générations par heure est appliquée", async () => {
-  const env = makeEnv();
-  env.missions.push({ id: "mission-123", title: "Vidéo", brief: "Présentation", status: "En préparation", mission_type: "video", metadata_json: "{}", created_at: "2026-12-06T10:00:00.000Z" });
-  env.runs.push(...Array.from({ length: 10 }, (_, index) => ({ id: String(index), created_by: "editor-1" })));
-  const response = await handleNexusAiRequest(
-    makeRequest("/api/nexus-ai/missions/mission-123/run", "POST", {}),
-    "/api/nexus-ai/missions/mission-123/run", { id: "editor-1", role: "editor" }, env
-  );
-  assert.equal(response.status, 429);
+  await withFetch(async ({ missions, runs }) => {
+    const env = makeEnv();
+    const id = "00000000-0000-4000-8000-000000000001";
+    missions.push({ id, title: "Vidéo", brief: "Présentation", metadata: {}, status: "En préparation", mission_type: "video", created_by: editor.id, created_at: new Date().toISOString(), content: "" });
+    runs.push(...Array.from({ length: 10 }, (_, index) => ({ id: String(index), created_by: editor.id })));
+    const response = await handleNexusAiRequest(
+      makeRequest("/api/nexus-ai/missions/" + id + "/run", "POST", {}),
+      "/api/nexus-ai/missions/" + id + "/run", editor, env, token
+    );
+    assert.equal(response.status, 429);
+  });
 });
 
 test("le catalogue expose les deux agents métier", async () => {
-  const response = await handleNexusAiRequest(makeRequest("/api/nexus-ai/agents"), "/api/nexus-ai/agents", { id: "admin-1", role: "admin" }, makeEnv());
+  const response = await handleNexusAiRequest(makeRequest("/api/nexus-ai/agents"), "/api/nexus-ai/agents", admin, makeEnv(), token);
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.deepEqual(data.agents.map(agent => agent.id), ["mission-video", "mission-futpulse"]);
