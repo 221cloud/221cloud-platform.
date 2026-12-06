@@ -195,6 +195,14 @@ test("l'administrateur peut attribuer un rôle NEXUS à un compte 221Cloud exist
   assert.equal(env.roles.get("reader-1"), "editeur");
 });
 
+test("seul l'administrateur peut consulter la liste des comptes et rôles", async () => {
+  const env = makeEnv();
+  const admin = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", { id: "admin-1", role: "admin" }, env);
+  assert.equal(admin.status, 200);
+  const reader = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", { id: "reader-1", role: "client" }, env);
+  assert.equal(reader.status, 403);
+});
+
 test("un éditeur ne peut pas attribuer les rôles", async () => {
   const response = await handleNexusAiRequest(
     makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
