@@ -209,51 +209,94 @@ export async function generateNexusDraft({ request, env, mission }) {
   }
 
   const model = safeText(env.NEXUS_MODEL, 160) || DEFAULT_MODEL;
-  const completion = await postJson(OPENROUTER_URL, {
-    model,
-    messages: [
-      { role: "system", content: prompt },
-      { role: "user", content: userBrief }
-    ],
-    max_tokens: type === "futpulse" ? 3000 : 4000,
-    temperature: 0.4
-  }, {
+  const configuredFallback = safeText(env.NEXUS_FALLBACK_MODEL, 160);
+  const fallbackModel = configuredFallback || (model === DEFAULT_MODEL ? DEFAULT_MODEL : DEFAULT_MODEL);
+  const candidateModels = [...new Set([model, fallbackModel])];
+  const headers = {
     Authorization: "Bearer " + openrouterKey,
     "HTTP-Referer": "https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/",
     "X-Title": "NEXUS AI"
-  }, "OPENROUTER");
-  const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
-  const message = choice?.message || {};
-  const rawContent = message.content;
-  const output = typeof rawContent === "string"
-    ? rawContent.trim().slice(0, 50000)
-    : Array.isArray(rawContent)
-      ? rawContent.map(part => {
-          if (typeof part === "string") return part;
-          if (typeof part?.text === "string") return part.text;
-          if (typeof part?.content === "string") return part.content;
-          return "";
-        }).join("\n").trim().slice(0, 50000)
-      : "";
+  };
+  let completion = null;
+  let output = "";
+  let selectedModel = model;
+  let lastFailure = "";
+
+  for (let attempt = 0; attempt < candidateModels.length; attempt++) {
+    const candidateModel = candidateModels[attempt];
+    const isFallback = attempt > 0;
+    completion = await postJson(OPENROUTER_URL, {
+      model: candidateModel,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: userBrief }
+      ],
+      max_tokens: type === "futpulse" ? 4500 : 6000,
+      temperature: 0.4,
+      ...(isFallback ? { reasoning: { effort: "low" } } : {})
+    }, headers, "OPENROUTER");
+
+    const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
+    const message = choice?.message || {};
+    const rawContent = message.content;
+    const candidateOutput = typeof rawContent === "string"
+      ? rawContent.trim().slice(0, 50000)
+      : Array.isArray(rawContent)
+        ? rawContent.map(part => {
+            if (typeof part === "string") return part;
+            if (typeof part?.text === "string") return part.text;
+            if (typeof part?.content === "string") return part.content;
+            return "";
+          }).join("\n").trim().slice(0, 50000)
+        : "";
+    const finishReason = safeText(choice?.finish_reason, 80).toLowerCase();
+
+    // A length-limited response is incomplete even if it contains some text.
+    // Never allow such a draft to reach the persistence layer.
+    if (finishReason === "length") {
+      lastFailure = "finish_reason=length";
+      console.warn("[NEXUS] OPENROUTER_INCOMPLETE", {
+        attempt: attempt + 1,
+        model: safeText(completion?.model, 160) || candidateModel,
+        finishReason
+      });
+      continue;
+    }
+
+    if (!candidateOutput) {
+      const refusal = safeText(message.refusal, 300);
+      if (refusal) {
+        throw new Error("OPENROUTER_REFUSAL: le modèle a refusé la demande. Modèle=" +
+          (safeText(completion?.model, 160) || candidateModel) + "; motif=" + refusal);
+      }
+      lastFailure = "aucun contenu textuel";
+      console.warn("[NEXUS] OPENROUTER_EMPTY_CONTENT", {
+        attempt: attempt + 1,
+        model: safeText(completion?.model, 160) || candidateModel,
+        finishReason: finishReason || "non précisée"
+      });
+      continue;
+    }
+
+    output = candidateOutput;
+    selectedModel = safeText(completion?.model, 160) || candidateModel;
+    break;
+  }
 
   if (!output) {
-    const refusal = safeText(message.refusal, 300);
-    const finishReason = safeText(choice?.finish_reason, 80) || "non précisée";
-    const responseModel = safeText(completion?.model, 160) || model;
+    const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
     const usage = completion?.usage || {};
     const tokenInfo = [
       Number.isFinite(usage.prompt_tokens) ? "entrée=" + usage.prompt_tokens : "",
       Number.isFinite(usage.completion_tokens) ? "sortie=" + usage.completion_tokens : ""
     ].filter(Boolean).join(", ") || "indisponible";
-    if (refusal) {
-      throw new Error("OPENROUTER_REFUSAL: le modèle a refusé la demande. Modèle=" + responseModel + "; motif=" + refusal);
-    }
     throw new Error(
-      "OPENROUTER_EMPTY_CONTENT: aucune réponse textuelle. Modèle=" + responseModel +
-      "; finish_reason=" + finishReason +
-      "; choix=" + (Array.isArray(completion?.choices) ? completion.choices.length : 0) +
+      "OPENROUTER_NO_COMPLETE_CONTENT: aucune réponse complète après " +
+      candidateModels.length + " tentative(s). Dernier motif=" + (lastFailure || "inconnu") +
+      "; modèle=" + (safeText(completion?.model, 160) || model) +
+      "; finish_reason=" + (safeText(choice?.finish_reason, 80) || "non précisée") +
       "; tokens=" + tokenInfo +
-      "; champs_message=" + Object.keys(message).slice(0, 12).join(",")
+      (configuredFallback ? "" : "; conseil=configurez NEXUS_FALLBACK_MODEL avec un modèle OpenRouter distinct")
     );
   }
 
@@ -262,7 +305,7 @@ export async function generateNexusDraft({ request, env, mission }) {
   const finalOutput = quality ? output + "\n\n" + quality : output;
   return {
     output: finalOutput,
-    model: safeText(completion.model, 160) || model,
+    model: selectedModel,
     sources,
     search_query: query,
     searched_at: new Date().toISOString(),
