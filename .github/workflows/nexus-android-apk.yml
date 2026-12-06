@@ -8,6 +8,19 @@ on:
         required: true
         default: main
         type: string
+  pull_request:
+    branches:
+      - feature/nexus-complete-port
+    paths:
+      - android/**
+      - public/nexus-ai/**
+      - src/nexus-ai-*.js
+      - src/nexus-supabase*.js
+      - src/index.js
+      - tests/nexus-ai-routes.test.mjs
+      - tests/nexus-supabase-auth.test.mjs
+      - supabase/migrations/**
+      - .github/workflows/nexus-android-apk.yml
   push:
     branches:
       - main
@@ -21,6 +34,7 @@ on:
       - src/nexus-supabase*.js
       - src/index.js
       - tests/nexus-ai-routes.test.mjs
+      - tests/nexus-supabase-auth.test.mjs
       - supabase/migrations/**
       - .github/workflows/nexus-android-apk.yml
 
@@ -46,7 +60,8 @@ jobs:
           node --check src/nexus-supabase.js
           node --check src/nexus-supabase-auth.js
           node --check tests/nexus-ai-routes.test.mjs
-          node --test tests/nexus-ai-routes.test.mjs
+          node --check tests/nexus-supabase-auth.test.mjs
+          node --test tests/nexus-ai-routes.test.mjs tests/nexus-supabase-auth.test.mjs
           node -e "JSON.parse(require('fs').readFileSync('public/nexus-ai/manifest.webmanifest', 'utf8'))"
       - uses: actions/setup-java@v6
         with:
