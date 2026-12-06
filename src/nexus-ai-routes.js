@@ -164,6 +164,28 @@ export async function handleNexusAiRequest(request, path, user, env) {
     return noStoreJson({ agents, role, canEdit });
   }
 
+  if (path === "/api/nexus-ai/roles") {
+    if (!isAdmin) return noStoreJson({ error: "Seul l'administrateur peut consulter et gérer les rôles NEXUS." }, 403);
+    if (request.method !== "GET") return noStoreJson({ error: "Méthode non autorisée." }, 405);
+    const result = await env.DB.prepare(`
+      SELECT users.id, users.email, users.full_name, users.role AS platform_role,
+             nexus_ai_user_roles.role AS nexus_role
+      FROM users
+      LEFT JOIN nexus_ai_user_roles ON nexus_ai_user_roles.user_id = users.id
+      WHERE users.status = 'active'
+      ORDER BY users.full_name ASC
+      LIMIT 200
+    `).all();
+    const members = (result.results || []).map(member => ({
+      id: member.id,
+      email: member.email || "",
+      full_name: member.full_name || "",
+      platform_role: member.platform_role || "",
+      role: member.nexus_role || roleFromPlatform(member.platform_role) || "non_configure"
+    }));
+    return noStoreJson({ members });
+  }
+
   const roleMatch = path.match(/^\/api\/nexus-ai\/roles\/([a-zA-Z0-9_-]{1,128})$/);
   if (roleMatch) {
     if (!isAdmin) return noStoreJson({ error: "Seul l'administrateur peut gérer les rôles NEXUS." }, 403);
