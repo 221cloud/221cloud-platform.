@@ -1,15 +1,19 @@
 package com.cloud221.nexusai
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.net.Uri
 import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.view.View
 
 class MainActivity : Activity() {
     private var webView: WebView? = null
@@ -19,18 +23,12 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(11, 16, 32)
         window.navigationBarColor = Color.rgb(11, 16, 32)
 
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.rgb(11, 16, 32))
+
         val browser = WebView(this)
         webView = browser
         browser.setBackgroundColor(Color.rgb(11, 16, 32))
-        browser.setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(
-                0,
-                insets.systemWindowInsetTop,
-                0,
-                insets.systemWindowInsetBottom
-            )
-            insets
-        }
         browser.settings.javaScriptEnabled = true
         browser.settings.domStorageEnabled = true
         browser.settings.allowFileAccess = false
@@ -45,6 +43,7 @@ class MainActivity : Activity() {
             ): Boolean {
                 val target = Uri.parse(request.url.toString())
                 return target.scheme != "https" ||
+                    target.host != "221cloud-platform.elhadjidame-dall.workers.dev" &&
                     target.host != "221cloud-platform.elhadjidame-sall.workers.dev" ||
                     !(target.path ?: "").startsWith("/nexus-ai/")
             }
@@ -53,8 +52,32 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
         browser.loadUrl(BuildConfig.NEXUS_AI_URL)
-        setContentView(browser)
-        browser.requestApplyInsets()
+
+        root.addView(
+            browser,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(root)
+
+        // Android 15 enforces edge-to-edge for apps targeting API 35.
+        // Apply system-bar and display-cutout insets to the native container
+        // so the WebView content starts below the status bar and above navigation.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(
+                    WindowInsets.Type.statusBars() or
+                        WindowInsets.Type.navigationBars() or
+                        WindowInsets.Type.displayCutout()
+                )
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+            root.requestApplyInsets()
+        }
     }
 
     @Deprecated("Deprecated by Android; retained for back navigation compatibility")
