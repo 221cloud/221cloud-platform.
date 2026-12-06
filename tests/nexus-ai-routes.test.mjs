@@ -198,7 +198,7 @@ test("le contrôle qualité vidéo détecte les scènes sans source et les liste
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.match(data.run.output, /Scènes sans référence Tavily correspondante : ALERTE/);
-    assert.match(data.run.output, /1 détecté\\(s\\), 3 demandé\\(s\\)/);
+    assert.match(data.run.output, /1 détecté\(s\), 3 demandé\(s\)/);
   }, generated);
 });
 
