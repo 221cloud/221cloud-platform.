@@ -8,6 +8,18 @@
 - Les réponses NEXUS AI utilisent `Cache-Control: no-store`.
 - Les champs fournis par l'administrateur sont limités et validés côté serveur.
 
+## Interface autonome hébergée sur 221 Cloud
+
+- L'interface NEXUS AI est publiée comme un espace séparé sous `/nexus-ai/`.
+- Adresse prévue : `https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/`.
+- Elle possède son propre écran de connexion, sa navigation, son catalogue d'agents et ses missions ; elle ne charge pas le tableau de bord principal de 221 Cloud.
+- Les fichiers HTML, CSS, JavaScript, manifeste PWA, icône et service worker sont servis par les assets Cloudflare du même Worker.
+- La session est ouverte via `POST /api/login` et le cookie sécurisé existant de 221 Cloud ; les routes NEXUS AI restent réservées aux administrateurs.
+- Le manifeste et le service worker permettent l'installation de l'interface comme application web progressive (PWA), sans service payant.
+- L'application Android ouvre uniquement le chemin `/nexus-ai/` sur le Worker hébergé ; les navigations hors de cet espace sont bloquées. Elle ne charge pas la page d'accueil du tableau de bord.
+- L'APK utilise une icône NEXUS AI dédiée, un écran de démarrage Android et le même service hébergé pour les données.
+- L'interface et le client Android sont préparés sur la branche de fonctionnalité. Ils ne sont pas disponibles sur l'adresse publique avant intégration et déploiement approuvés.
+
 ## Premier agent spécialisé : Mission vidéo
 
 La définition est stockée dans `src/nexus-ai-agents.js`.
