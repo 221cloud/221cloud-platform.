@@ -7,29 +7,44 @@ function safeText(value, max = 500) {
 }
 
 async function postJson(url, payload, headers = {}, service = "EXTERNAL") {
-  let response;
+  const startedAt = Date.now();
+  console.info("[NEXUS] " + service + "_START");
   try {
-    response = await fetch(url, {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(55000)
     });
-  } catch (error) {
-    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-      throw new Error(service + "_TIMEOUT: délai de 55 secondes dépassé.");
+    const raw = await response.text();
+    let data;
+    try { data = raw ? JSON.parse(raw) : {}; }
+    catch { throw new Error(service + "_INVALID_RESPONSE: réponse JSON illisible."); }
+    if (!response.ok) {
+      const detail = safeText(data?.error?.message || data?.message || raw, 500);
+      throw new Error(service + "_HTTP_" + response.status + ": " + detail);
     }
-    throw new Error(service + "_NETWORK_ERROR: " + safeText(error?.message || "échec réseau", 300));
+    console.info("[NEXUS] " + service + "_SUCCESS", { elapsedMs: Date.now() - startedAt, status: response.status });
+    return data;
+  } catch (error) {
+    const originalMessage = safeText(error?.message || "échec externe", 300);
+    const timedOut = error?.name === "TimeoutError" ||
+      error?.name === "AbortError" ||
+      /timed? ?out|timeout|aborted due to timeout|operation was aborted/i.test(originalMessage);
+    const alreadyClassified = originalMessage.startsWith(service + "_");
+    const classifiedMessage = alreadyClassified
+      ? originalMessage
+      : timedOut
+        ? service + "_TIMEOUT: délai de 55 secondes dépassé."
+        : service + "_ERROR: " + originalMessage;
+    console.error("[NEXUS] " + service + "_FAILED", {
+      elapsedMs: Date.now() - startedAt,
+      errorName: safeText(error?.name || "Error", 80),
+      error: classifiedMessage
+    });
+    if (alreadyClassified) throw error;
+    throw new Error(classifiedMessage);
   }
-  const raw = await response.text();
-  let data;
-  try { data = raw ? JSON.parse(raw) : {}; }
-  catch { throw new Error("Le service externe a renvoyé une réponse illisible."); }
-  if (!response.ok) {
-    const detail = safeText(data?.error?.message || data?.message || raw, 500);
-    throw new Error("Service externe (" + response.status + ") : " + detail);
-  }
-  return data;
 }
 
 async function readPrompt(env, request, type) {
