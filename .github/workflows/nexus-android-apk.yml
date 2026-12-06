@@ -6,7 +6,7 @@ on:
       source_branch:
         description: Branch containing the Android app source
         required: true
-        default: feature/nexus-ai-engine-bootstrap
+        default: main
         type: string
   push:
     branches:
@@ -27,24 +27,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.source_branch || 'feature/nexus-ai-engine-bootstrap' }}
+          ref: ${{ inputs.source_branch || 'main' }}
       - name: Validate hosted NEXUS AI web app
         run: |
           node --check public/nexus-ai/app.js
           node -e "JSON.parse(require('fs').readFileSync('public/nexus-ai/manifest.webmanifest', 'utf8'))"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "8.9"
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: nexus-ai-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
