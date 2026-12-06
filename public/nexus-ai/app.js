@@ -37,6 +37,18 @@ async function loadAgents() {
   $("#agent-count").textContent=String(agents.length);
   agentsList.innerHTML=agents.length?agents.map(agent=>'<article class="agent-card"><div class="agent-top"><span class="agent-icon">✦</span><span class="agent-state">'+(agent.executionEnabled?"ACTIF":"CONFIGURATION")+'</span></div><div class="agent-category">'+escapeHtml(agent.category)+'</div><h3>'+escapeHtml(agent.name)+'</h3><p>'+escapeHtml(agent.description)+'</p><p class="agent-model">Modèle : '+escapeHtml(agent.model||"Non configuré")+'</p></article>').join(""):'<div class="empty-state">Aucun agent disponible.</div>';
 }
+async function loadRoles() {
+  const panel=$("#role-management");
+  if(currentSession?.role!=="administrateur"){panel.classList.add("hidden");return;}
+  panel.classList.remove("hidden");
+  const data=await api("/api/nexus-ai/roles");
+  const members=data.members||[];
+  $("#roles-list").innerHTML=members.map(member=>{
+    const options=[["administrateur","Administrateur"],["editeur","Éditeur"],["lecteur","Lecteur"],["non_configure","Non configuré"]]
+      .map(([value,label])=>'<option value="'+value+'" '+(member.role===value?"selected":"")+'>'+label+'</option>').join("");
+    return '<div class="role-row"><div><strong>'+escapeHtml(member.full_name||member.email||member.id)+'</strong><small>'+escapeHtml(member.email)+' · compte 221 Cloud : '+escapeHtml(member.platform_role)+'</small></div><select data-role-select="'+escapeHtml(member.id)+'">'+options+'</select><button type="button" data-save-role="'+escapeHtml(member.id)+'">Enregistrer</button></div>';
+  }).join("")||'<p class="muted">Aucun compte actif trouvé.</p>';
+}
 function statusOptions(selected) {
   return ["En préparation","À vérifier","Validée"].map(status=>'<option value="'+escapeHtml(status)+'" '+(status===selected?"selected":"")+'>'+escapeHtml(status)+'</option>').join("");
 }
@@ -62,7 +74,7 @@ async function connect() {
   try {
     currentSession=await api("/api/nexus-ai/session");
     showWorkspace();
-    await Promise.all([loadAgents(),loadMissions()]);
+    await Promise.all([loadAgents(),loadMissions(),loadRoles()]);
   } catch(error) {
     currentSession=null;
     if(error.status===401)showLogin();
@@ -92,6 +104,18 @@ $("#mission-form").addEventListener("submit",async event=>{
     form.reset();$("#mission-type").value=type;$("#mission-type").dispatchEvent(new Event("change"));
     message.textContent="Mission créée dans l’espace partagé.";message.style.color="#5be0bd";await loadMissions();
   }catch(error){message.textContent=error.message;message.style.color="#ff879b";}
+  finally{button.disabled=false;}
+});
+$("#roles-list").addEventListener("click",async event=>{
+  const button=event.target.closest("[data-save-role]");if(!button)return;
+  const id=button.dataset.saveRole;
+  const selected=$("#roles-list").querySelector('[data-role-select="'+CSS.escape(id)+'"]');
+  if(!selected)return;
+  button.disabled=true;
+  try{
+    await api("/api/nexus-ai/roles/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role:selected.value})});
+    button.textContent="Enregistré";
+  }catch(error){button.insertAdjacentText("afterend"," "+error.message);}
   finally{button.disabled=false;}
 });
 missionsList.addEventListener("click",async event=>{
