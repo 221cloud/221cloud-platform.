@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch || github.ref_name }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_branch || github.ref_name }}
       - name: Validate hosted NEXUS AI web app
         run: |
           node --check public/nexus-ai/app.js
