@@ -191,11 +191,11 @@ test("seul l'administrateur peut consulter et modifier les rôles Supabase", asy
     assert.equal(listed.status, 200);
     assert.equal((await listed.json()).members.length, 3);
     const changed = await handleNexusAiRequest(
-      makeRequest("/api/nexus-ai/roles/reader-1", "PUT", { role: "editeur" }),
-      "/api/nexus-ai/roles/reader-1", admin, env, token
+      makeRequest("/api/nexus-ai/roles/00000000-0000-4000-8000-000000000003", "PUT", { role: "editeur" }),
+      "/api/nexus-ai/roles/00000000-0000-4000-8000-000000000003", admin, env, token
     );
     assert.equal(changed.status, 200);
-    assert.equal(roles.get("reader-1"), "editeur");
+    assert.equal(roles.get("00000000-0000-4000-8000-000000000003"), "editeur");
     const denied = await handleNexusAiRequest(makeRequest("/api/nexus-ai/roles"), "/api/nexus-ai/roles", reader, env, token);
     assert.equal(denied.status, 403);
   });
