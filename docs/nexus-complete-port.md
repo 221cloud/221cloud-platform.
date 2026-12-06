@@ -94,3 +94,6 @@ Les deux prompts sources ont été copiés dans cette branche. Ce document const
 ## Préparation de la distribution Android
 
 Le pipeline debug reste destiné aux essais. Un workflow manuel `NEXUS AI Android signed release` a été ajouté pour produire un APK et un AAB signés avec un keystore fourni via les secrets GitHub. La procédure de création et de conservation de la clé est décrite dans `docs/nexus-android-release.md`. Aucun secret ni keystore n'est inclus dans le dépôt.
+
+
+Le contrôle qualité automatique du générateur Mission Vidéo a également été porté : il signale les scènes sans lien Tavily correspondant, les éléments répétés, les écarts de nombre demandé et les dates futures explicites. Ces contrôles sont des alertes automatiques et ne remplacent pas la vérification humaine des faits et des pages sources.
