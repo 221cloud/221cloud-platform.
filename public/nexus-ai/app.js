@@ -27,17 +27,16 @@ function showWorkspace() {
 }
 async function loadAgents() {
   const data=await api("/api/nexus-ai/agents"); const agents=data.agents||[]; $("#agent-count").textContent=String(agents.length);
-  agentsList.innerHTML=agents.length?agents.map(agent=>'<article class="agent-card"><div class="agent-top"><span class="agent-icon">✦</span><span class="agent-state">'+(agent.executionEnabled?"PRÊT":"CONFIGURATION")+'</span></div><div class="agent-category">'+escapeHtml(agent.category)+'</div><h3>'+escapeHtml(agent.name)+'</h3><p>'+escapeHtml(agent.description)+'</p></article>').join(""):'<div class="empty-state">Aucun agent disponible.</div>';
+  agentsList.innerHTML=agents.length?agents.map(agent=>'<article class="agent-card"><div class="agent-top"><span class="agent-icon">✦</span><span class="agent-state">'+(agent.executionEnabled?"ACTIF":"CONFIGURATION")+'</span></div><div class="agent-category">'+escapeHtml(agent.category)+'</div><h3>'+escapeHtml(agent.name)+'</h3><p>'+escapeHtml(agent.description)+'</p><p class="agent-model">Modèle : '+escapeHtml(agent.model||"Non configuré")+'</p></article>').join(""):'<div class="empty-state">Aucun agent disponible.</div>';
 }
 async function loadMissions() {
   const data=await api("/api/nexus-ai/missions"); const missions=data.missions||[]; $("#mission-count").textContent=String(missions.length);
   if(!missions.length){missionsList.innerHTML='<div class="empty-state">Aucune mission pour le moment.<br>Créez votre première mission à gauche.</div>';return;}
-  missionsList.innerHTML=missions.map(mission=>'<article class="mission-item"><div class="mission-item-head"><div><h4>'+escapeHtml(mission.title)+'</h4><p>'+escapeHtml(mission.brief)+'</p></div><span class="draft-tag">BROUILLON</span></div><button type="button" data-prepare="'+escapeHtml(mission.id)+'">Préparer la mission →</button></article>').join("");
+  missionsList.innerHTML=missions.map(mission=>'<article class="mission-item"><div class="mission-item-head"><div><h4>'+escapeHtml(mission.title)+'</h4><p>'+escapeHtml(mission.brief)+'</p></div><span class="draft-tag">BROUILLON</span></div><button type="button" data-run="'+escapeHtml(mission.id)+'">Lancer l’agent IA →</button></article>').join("");
 }
 function renderPreparation(data) {
-  const prep=data.preparation;
-  const scenes=(prep.scriptTemplate||[]).map(scene=>'<div class="scene"><strong>Scène '+scene.scene+' · '+escapeHtml(scene.role)+' · '+escapeHtml(scene.duration)+'</strong><p><b>Visuel :</b> '+escapeHtml(scene.visual)+'</p><p><b>Voix off :</b> '+escapeHtml(scene.voiceover)+'</p></div>').join("");
-  preparationPanel.innerHTML='<div class="eyebrow">FICHE DE PRÉPARATION</div><h3>'+escapeHtml(prep.mission.title)+'</h3><p>'+escapeHtml(prep.notice)+'</p><h4>Plan de mission</h4><ul>'+(prep.plan||[]).map(item=>'<li>'+escapeHtml(item)+'</li>').join("")+'</ul><h4>Trame du script</h4>'+scenes+'<h4>Vérifications avant publication</h4><ul>'+(prep.checklist||[]).map(item=>'<li>'+escapeHtml(item)+'</li>').join("")+'</ul><p><b>Validation humaine obligatoire.</b> Cette fiche est un modèle de préparation ; aucune génération IA ni publication automatique n’est activée.</p>';
+  const run=data.run;
+  preparationPanel.innerHTML='<div class="eyebrow">RÉSULTAT DE L’AGENT IA</div><h3>'+escapeHtml(run.mission_title||"Mission vidéo")+'</h3><p class="muted">Modèle : '+escapeHtml(run.model)+'</p><pre class="ai-output">'+escapeHtml(run.output)+'</pre><p class="validation-note"><b>Validation humaine obligatoire.</b> '+escapeHtml(data.notice||"Vérifiez les faits et les droits avant toute publication.")+'</p>';
   preparationPanel.classList.remove("hidden"); preparationPanel.scrollIntoView({behavior:"smooth",block:"start"});
 }
 async function connect() {
@@ -52,13 +51,14 @@ loginForm.addEventListener("submit",async event=>{
 logoutButton.addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST"});}catch{}showLogin("Vous êtes déconnecté.");});
 $("#mission-form").addEventListener("submit",async event=>{
   event.preventDefault();const form=event.currentTarget;const button=form.querySelector("button[type=submit]");const message=$("#mission-error");button.disabled=true;message.textContent="Enregistrement…";
-  try{await api("/api/nexus-ai/missions",{method:"POST",body:JSON.stringify({title:$("#mission-title").value.trim(),brief:$("#mission-brief").value.trim()})});form.reset();message.textContent="Mission créée.";message.style.color="#5be0bd";await loadMissions();}
+  try{await api("/api/nexus-ai/missions",{method:"POST",body:JSON.stringify({title:$("#mission-title").value.trim(),brief:$("#mission-brief").value.trim()})});form.reset();message.textContent="Mission créée. Vous pouvez lancer l’agent IA.";message.style.color="#5be0bd";await loadMissions();}
   catch(error){message.textContent=error.message;message.style.color="#ff879b";}finally{button.disabled=false;}
 });
 missionsList.addEventListener("click",async event=>{
-  const button=event.target.closest("[data-prepare]");if(!button)return;button.disabled=true;
-  try{const data=await api("/api/nexus-ai/missions/"+encodeURIComponent(button.dataset.prepare)+"/prepare",{method:"POST",body:"{}"});renderPreparation(data);}
-  catch(error){button.insertAdjacentText("afterend"," "+error.message);}finally{button.disabled=false;}
+  const button=event.target.closest("[data-run]");if(!button)return;button.disabled=true;const oldText=button.textContent;button.textContent="Génération en cours…";
+  try{const data=await api("/api/nexus-ai/missions/"+encodeURIComponent(button.dataset.run)+"/run",{method:"POST",body:"{}"});renderPreparation(data);}
+  catch(error){button.insertAdjacentText("afterend"," "+error.message);}
+  finally{button.disabled=false;button.textContent=oldText;}
 });
 $("#refresh-button").addEventListener("click",async()=>{try{await Promise.all([loadAgents(),loadMissions()]);}catch(error){showLogin(error.message);}});
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstallPrompt=event;installButton.classList.remove("hidden");});
