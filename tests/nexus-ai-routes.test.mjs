@@ -21,6 +21,8 @@ function makeEnv() {
   };
   return {
     missions, runs, roles, users,
+    TAVILY_API_KEY: "test-tavily-key",
+    OPENROUTER_API_KEY: "test-openrouter-key",
     ASSETS: { fetch: async request => new Response("Prompt métier NEXUS", { status: 200 }) },
     DB: {
       prepare(sql) {
