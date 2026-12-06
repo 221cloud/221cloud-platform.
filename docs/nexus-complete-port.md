@@ -89,3 +89,8 @@ Les deux prompts sources ont été copiés dans cette branche. Ce document const
 2. Contrôler dans l'écran Administration NEXUS que chaque compte existant possède le bon rôle.
 3. Si les anciennes missions Supabase doivent être conservées dans 221Cloud, exporter ces données depuis le projet Supabase source et réaliser une migration contrôlée vers D1. Le dépôt seul ne donne pas accès aux données privées hébergées.
 4. Effectuer une recette sur l'URL de préproduction, puis déployer après validation.
+
+
+## Préparation de la distribution Android
+
+Le pipeline debug reste destiné aux essais. Un workflow manuel `NEXUS AI Android signed release` a été ajouté pour produire un APK et un AAB signés avec un keystore fourni via les secrets GitHub. La procédure de création et de conservation de la clé est décrite dans `docs/nexus-android-release.md`. Aucun secret ni keystore n'est inclus dans le dépôt.
