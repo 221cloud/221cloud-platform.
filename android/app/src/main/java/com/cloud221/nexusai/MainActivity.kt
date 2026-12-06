@@ -36,7 +36,7 @@ class MainActivity : Activity() {
                 val target = Uri.parse(request.url.toString())
                 return target.scheme != "https" ||
                     target.host != "221cloud-platform.elhadjidame-sall.workers.dev" ||
-                    !target.path.startsWith("/nexus-ai/")
+                    !(target.path ?: "").startsWith("/nexus-ai/")
             }
         }
 
