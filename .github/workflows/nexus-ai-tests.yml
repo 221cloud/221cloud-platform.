@@ -1,0 +1,44 @@
+name: NEXUS AI tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/nexus-ai-workers-ai
+    paths:
+      - src/nexus-ai-*.js
+      - public/nexus-ai/**
+      - tests/nexus-ai-routes.test.mjs
+      - package.json
+      - package-lock.json
+      - .github/workflows/nexus-ai-tests.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/nexus-ai-*.js
+      - public/nexus-ai/**
+      - tests/nexus-ai-routes.test.mjs
+      - package.json
+      - package-lock.json
+      - .github/workflows/nexus-ai-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:nexus-ai
+      - name: Check Worker and browser JavaScript syntax
+        run: |
+          node --check src/nexus-ai-routes.js
+          node --check src/nexus-ai-agents.js
+          node --check public/nexus-ai/app.js
