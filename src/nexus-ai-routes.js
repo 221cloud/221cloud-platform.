@@ -6,6 +6,7 @@ const MAX_MISSION_BRIEF_LENGTH = 2000;
 const MAX_AI_RUNS_PER_HOUR = 10;
 const VALID_STATUSES = ["En préparation", "À vérifier", "Validée"];
 const VALID_ROLES = ["administrateur", "editeur", "lecteur"];
+const schemaReady = new WeakMap();
 
 async function ensureColumn(env, table, column, definition) {
   const result = await env.DB.prepare("PRAGMA table_info(" + table + ")").all();
@@ -16,6 +17,8 @@ async function ensureColumn(env, table, column, definition) {
 }
 
 async function ensureNexusAiSchema(env) {
+  if (schemaReady.has(env)) return schemaReady.get(env);
+  const setup = (async () => {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS nexus_ai_missions (
       id TEXT PRIMARY KEY,
@@ -56,6 +59,9 @@ async function ensureNexusAiSchema(env) {
       updated_at TEXT NOT NULL
     )
   `).run();
+  })();
+  schemaReady.set(env, setup);
+  try { await setup; } catch (error) { schemaReady.delete(env); throw error; }
 }
 
 async function readMissionBody(request) {
