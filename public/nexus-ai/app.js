@@ -84,10 +84,10 @@ async function connect() {
 }
 loginForm.addEventListener("submit",async event=>{
   event.preventDefault();const submit=loginForm.querySelector("button[type=submit]");submit.disabled=true;loginError.textContent="Connexion en cours…";
-  try{await api("/api/login",{method:"POST",body:JSON.stringify({email:$("#email").value.trim(),password:$("#password").value})});$("#password").value="";await connect();}
+  try{await api("/api/nexus-ai/auth/login",{method:"POST",body:JSON.stringify({email:$("#email").value.trim(),password:$("#password").value})});$("#password").value="";await connect();}
   catch(error){showLogin(error.message);}finally{submit.disabled=false;}
 });
-logoutButton.addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST"});}catch{}currentSession=null;showLogin("Vous êtes déconnecté.");});
+logoutButton.addEventListener("click",async()=>{try{await api("/api/nexus-ai/auth/logout",{method:"POST"});}catch{}currentSession=null;showLogin("Vous êtes déconnecté.");});
 $("#mission-type").addEventListener("change",()=>{
   const futpulse=$("#mission-type").value==="futpulse";
   $("#video-options").classList.toggle("hidden",futpulse);
