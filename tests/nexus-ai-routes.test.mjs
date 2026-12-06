@@ -85,7 +85,22 @@ function makeEnv() {
   };
 }
 
-async function withExternalApis(callback, generatedContent = "## 1. Résumé\\nBrouillon sourcé. [Source officielle](https://example.org/source)\\n\\n## 2. Contenu\\nÀ vérifier.\\n\\n## 3. Sources\\nSource officielle.\\n\\n## 4. Publication\\nTexte de publication.\\n\\n## 5. Validation\\nValidation humaine obligatoire.") {
+async function withExternalApis(callback, generatedContent = [
+  "## 1. Résumé",
+  "Brouillon sourcé. [Source officielle](https://example.org/source)",
+  "",
+  "## 2. Contenu",
+  "À vérifier.",
+  "",
+  "## 3. Sources",
+  "Source officielle.",
+  "",
+  "## 4. Publication",
+  "Texte de publication.",
+  "",
+  "## 5. Validation",
+  "Validation humaine obligatoire."
+].join("\n")) {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
@@ -97,7 +112,7 @@ async function withExternalApis(callback, generatedContent = "## 1. Résumé\\nB
       ] });
     }
     if (target.includes("openrouter.ai/api/v1/chat/completions")) {
-      return Response.json({ model: "openrouter/test-model", choices: [{ message: { content: "## 1. Résumé\nBrouillon sourcé. [Source officielle](https://example.org/source)\n\n## 2. Contenu\nÀ vérifier.\n\n## 3. Sources\nSource officielle.\n\n## 4. Publication\nTexte de publication.\n\n## 5. Validation\nValidation humaine obligatoire." } }] });
+      return Response.json({ model: "openrouter/test-model", choices: [{ message: { content: generatedContent } }] });
     }
     throw new Error("URL externe inattendue : " + target);
   };
@@ -174,7 +189,7 @@ test("le contrôle qualité vidéo détecte les scènes sans source et les liste
     "/api/nexus-ai/missions", { id: "editor-1", role: "editor" }, env
   );
   const mission = (await created.json()).mission;
-  const generated = "## Scène 1 — Joueur A\\nVoix off : présentation du joueur.\\n\\n## 3. Liste de vérifications\\nÀ vérifier.";
+  const generated = ["## Scène 1 — Joueur A", "Voix off : présentation du joueur.", "", "## 3. Liste de vérifications", "À vérifier."].join("\\n");
   await withExternalApis(async () => {
     const response = await handleNexusAiRequest(
       makeRequest("/api/nexus-ai/missions/" + mission.id + "/run", "POST", {}),
