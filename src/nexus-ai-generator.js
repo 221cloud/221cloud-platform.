@@ -58,6 +58,47 @@ function sourceLinks(text, results) {
   return links.length ? links : results.map(item => ({ title: safeText(item.title, 300), url: item.url }));
 }
 
+
+function buildVideoQualitySection(text, referenceDate, results) {
+  const allowed = new Set(results.map(item => item.url));
+  const headings = [...text.matchAll(/^\\s*(?:#{1,6}\\s*)?(?:scène|scene)\\s+(\\d+)\\s*[–—:-]\\s*(.+?)\\s*$/gim)];
+  const rows = text.split(/\\r?\\n/).filter(line => /^\\s*\\|/.test(line)).map(line => line.trim().replace(/^\\|+|\\|+$/g, "").split("|").map(cell => cell.trim())).filter(cells => cells.length >= 2 && /^\\d+$/.test(cells[0]));
+  const subjects = headings.length ? headings.map(m => m[2]) : rows.map(row => row[1]);
+  const normalize = value => String(value || "").normalize("NFKD").replace(/\\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const seen = new Set(), duplicates = [];
+  for (const subject of subjects) {
+    const key = normalize(subject.replace(/\\([^)]*\\)/g, ""));
+    if (key && seen.has(key) && !duplicates.includes(subject)) duplicates.push(subject);
+    if (key) seen.add(key);
+  }
+  const hasAllowedLink = block => [...block.matchAll(/\\[[^\\]]+\\]\\((https?:\\/\\/[^)\\s]+)\\)/gi)].some(m => allowed.has(m[1]));
+  const missing = [];
+  if (headings.length) {
+    for (let i = 0; i < headings.length; i++) {
+      const start = headings[i].index;
+      const end = i + 1 < headings.length ? headings[i + 1].index : text.length;
+      if (!hasAllowedLink(text.slice(start, end))) missing.push("Scène " + headings[i][1] + " — " + headings[i][2]);
+    }
+  } else {
+    for (const row of rows) if (!hasAllowedLink(row[row.length - 1])) missing.push("Scène " + row[0] + " — " + row[1]);
+  }
+  const countMatch = text.match(/\\b(?:top\\s*)?(\\d{1,2})\\s+(?:jeunes?\\s+)?(?:talents?|joueurs?|joueuses?|personnes|raisons|conseils|étapes|idées)\\b/i);
+  const expected = countMatch ? Number(countMatch[1]) : null;
+  const actual = subjects.length ? new Set(subjects.map(normalize).filter(Boolean)).size : null;
+  const future = [...text.matchAll(/\\b(\\d{4}-\\d{2}-\\d{2})\\b/g)].map(m => m[1]).filter(date => date > referenceDate);
+  return [
+    "## Contrôle qualité automatique NEXUS",
+    "",
+    "- Sources de recherche autorisées : " + (allowed.size ? "présentes" : "aucune — BLOQUANT"),
+    "- Scènes sans référence Tavily correspondante : " + (missing.length ? "ALERTE — " + missing.join(", ") : headings.length || rows.length ? "aucune détectée" : "non déterminable automatiquement"),
+    "- Nombre d'éléments : " + (expected !== null && actual !== null && expected !== actual ? "ALERTE — " + actual + " détecté(s), " + expected + " demandé(s)" : "cohérent ou non déterminable automatiquement"),
+    "- Éléments répétés : " + (duplicates.length ? "ALERTE — " + duplicates.join(", ") : "aucun doublon détecté"),
+    "- Dates futures explicites : " + (future.length ? "ALERTE — " + [...new Set(future)].join(", ") : "aucune détectée"),
+    "- Exactitude des faits : contrôle humain obligatoire avec ouverture des sources.",
+    ""
+  ].join("\n");
+}
+
 export async function generateNexusDraft({ request, env, mission }) {
   const tavilyKey = safeText(env.TAVILY_API_KEY, 500);
   const openrouterKey = safeText(env.OPENROUTER_API_KEY, 500);
@@ -149,8 +190,10 @@ export async function generateNexusDraft({ request, env, mission }) {
   if (!output) throw new Error("OpenRouter n'a renvoyé aucun contenu exploitable.");
 
   const sources = sourceLinks(output, results);
+  const quality = type === "video" ? buildVideoQualitySection(output, date, results) : "";
+  const finalOutput = quality ? output + "\n\n" + quality : output;
   return {
-    output,
+    output: finalOutput,
     model: safeText(completion.model, 160) || model,
     sources,
     search_query: query,
