@@ -194,6 +194,7 @@ export async function handleNexusAiRequest(request, path, user, env) {
     if (body.error) return noStoreJson({ error: body.error }, 400);
     const nextRole = String(body.role || "").trim().toLowerCase();
     if (!VALID_ROLES.includes(nextRole)) return noStoreJson({ error: "Rôle invalide." }, 400);
+    if (String(user.id) === roleMatch[1] && nextRole !== "administrateur") return noStoreJson({ error: "Pour éviter de verrouiller l’espace, un administrateur ne peut pas retirer son propre rôle administrateur." }, 409);
     const target = await env.DB.prepare("SELECT id FROM users WHERE id = ? AND status = 'active' LIMIT 1").bind(roleMatch[1]).first();
     if (!target) return noStoreJson({ error: "Compte 221Cloud introuvable ou inactif." }, 404);
     const now = new Date().toISOString();
