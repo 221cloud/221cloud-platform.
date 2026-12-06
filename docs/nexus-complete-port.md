@@ -67,3 +67,25 @@ Workers AI peut rester un moteur de repli uniquement si l'utilisateur valide cet
 ## État
 
 Les deux prompts sources ont été copiés dans cette branche. Ce document constitue l'inventaire de référence pour la suite du portage. Aucun déploiement de production ni fusion dans `main` n'est effectué à ce stade.
+
+
+## Implémentation portée dans la branche
+
+- Les prompts métier exacts sont servis depuis `public/nexus-ai/prompts/` par les assets Cloudflare.
+- Le module `src/nexus-ai-generator.js` effectue une recherche Tavily basic unique (maximum six résultats), puis appelle OpenRouter. Les URL retournées sont filtrées pour ne conserver que celles réellement présentes dans la recherche.
+- `src/nexus-ai-routes.js` assure les migrations D1 additives, la création/consultation des missions, les exécutions, les statuts et les contrôles de rôles.
+- L'administrateur peut consulter les comptes 221Cloud actifs et leur attribuer un rôle NEXUS depuis l'interface. Les rôles globaux `admin`, `editor` et `client` sont mappés respectivement sur administrateur, éditeur et lecteur, sauf attribution NEXUS explicite.
+- Les tests automatisés couvrent les deux agents, la simulation des appels Tavily/OpenRouter, les permissions, les statuts et l'administration des rôles.
+
+## Résultats CI / Android
+
+- Workflow NEXUS AI tests : succès sur la branche de portage.
+- Workflow Android : APK debug compilé et artifact `nexus-ai-android-debug` téléversé. Il s'agit d'un APK debug de validation, pas encore d'une version signée de distribution Play Store.
+- Aucun déploiement Cloudflare production n'a été lancé.
+
+## Actions requises avant activation en production
+
+1. Ajouter `TAVILY_API_KEY` et `OPENROUTER_API_KEY` comme secrets Cloudflare Worker.
+2. Contrôler dans l'écran Administration NEXUS que chaque compte existant possède le bon rôle.
+3. Si les anciennes missions Supabase doivent être conservées dans 221Cloud, exporter ces données depuis le projet Supabase source et réaliser une migration contrôlée vers D1. Le dépôt seul ne donne pas accès aux données privées hébergées.
+4. Effectuer une recette sur l'URL de préproduction, puis déployer après validation.
