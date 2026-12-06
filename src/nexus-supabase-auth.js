@@ -3,7 +3,8 @@ import {
   nexusSupabaseSignIn,
   nexusSupabaseSignOut,
   nexusSupabaseGetUser,
-  nexusSupabaseGetProfile
+  nexusSupabaseGetProfile,
+  nexusSupabaseRefresh
 } from "./nexus-supabase.js";
 
 const ACCESS_COOKIE = "nexus_supabase_access";
@@ -90,7 +91,6 @@ export async function getNexusSupabaseContext(request, env) {
     authUser = await nexusSupabaseGetUser(env, accessToken);
   } catch (error) {
     if (Number(error?.status) !== 401 || !refreshToken) return null;
-    const { nexusSupabaseRefresh } = await import("./nexus-supabase.js");
     const session = await nexusSupabaseRefresh(env, refreshToken);
     accessToken = session.access_token;
     refreshedCookies = setSessionCookies(session);
