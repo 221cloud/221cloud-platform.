@@ -2741,7 +2741,8 @@ export default {
       !["/api/health", "/api/login", "/api/register"].includes(path)
     ) {
       try {
-        const rateLimitUser = await currentUser(request, env);
+        // NEXUS has its own Supabase identity; do not consult the 221Cloud session here.
+        const rateLimitUser = path.startsWith("/api/nexus-ai/") ? null : await currentUser(request, env);
         const rateLimitResponse = await enforceApiRateLimit(request, env, rateLimitUser);
         if (rateLimitResponse) return rateLimitResponse;
       } catch (error) {
