@@ -43,7 +43,6 @@ class MainActivity : Activity() {
             ): Boolean {
                 val target = Uri.parse(request.url.toString())
                 return target.scheme != "https" ||
-                    target.host != "221cloud-platform.elhadjidame-dall.workers.dev" &&
                     target.host != "221cloud-platform.elhadjidame-sall.workers.dev" ||
                     !(target.path ?: "").startsWith("/nexus-ai/")
             }
