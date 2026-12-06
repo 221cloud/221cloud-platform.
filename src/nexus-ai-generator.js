@@ -61,7 +61,7 @@ function sourceLinks(text, results) {
 
 function buildVideoQualitySection(text, referenceDate, results, topic) {
   const allowed = new Set(results.map(item => item.url));
-  const headings = [...text.matchAll(/^\s*(?:#{1,6}\s*)?(?:scène|scene)\s+(\d+)\s*[–—:-]\s*(.+?)\s*$/gim)];
+  const headings = [...text.matchAll(/^[ \t]*(?:#{1,6}[ \t]*)?(?:scène|scene)[ \t]+(\d+)[ \t]*[–—:-][ \t]*(.+?)[ \t]*$/gim)];
   const rows = text.split(/\r?\n/)
     .filter(line => /^\s*\|/.test(line))
     .map(line => line.trim().replace(/^\|+|\|+$/g, "").split("|").map(cell => cell.trim()))
