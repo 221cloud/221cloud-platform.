@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseSigningEnabled = providers.gradleProperty("releaseSigning").orNull == "true"
+
 android {
     namespace = "com.cloud221.nexusai"
     compileSdk = 35
@@ -18,6 +20,30 @@ android {
             "NEXUS_AI_URL",
             "\"https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/\""
         )
+    }
+
+    if (releaseSigningEnabled) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH")
+                    ?: throw GradleException("ANDROID_KEYSTORE_PATH is required for signed releases."))
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    ?: throw GradleException("ANDROID_KEYSTORE_PASSWORD is required for signed releases.")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                    ?: throw GradleException("ANDROID_KEY_ALIAS is required for signed releases.")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                    ?: throw GradleException("ANDROID_KEY_PASSWORD is required for signed releases.")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (releaseSigningEnabled) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {

@@ -3,3 +3,26 @@
 .agent-model{font-size:11px!important;color:var(--mint)!important;margin-top:12px!important;overflow-wrap:anywhere}
 .ai-output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:70vh;overflow:auto;margin:20px 0;padding:22px;border:1px solid var(--line);border-radius:16px;background:#080e1c;color:#e8efff;font:14px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace}
 .validation-note{padding:14px 16px;border:1px solid rgba(91,224,189,.25);border-radius:12px;background:rgba(91,224,189,.06);color:#c5d6eb;font-size:13px;line-height:1.6}
+
+/* Champs et contrôles du portage NEXUS complet */
+.create-panel select,.mission-status-editor select{width:100%;border:1px solid #31415e;border-radius:10px;background:#0d1628;color:white;padding:12px 13px;outline:none}
+.create-panel select:focus,.mission-status-editor select:focus{border-color:#6b9cff;box-shadow:0 0 0 3px #6b9cff18}
+.mission-status-editor{display:flex;gap:8px;align-items:center;margin-top:10px}
+.mission-status-editor select{flex:1;padding:8px;font-size:11px}
+.mission-status-editor button{margin-top:0!important;white-space:nowrap}
+.mission-content{margin-top:12px;color:#b9caff;font-size:11px}
+.mission-content summary{cursor:pointer}
+.mission-content .ai-output{font-size:11px;max-height:360px}
+.mission-item .agent-category{font-size:9px;letter-spacing:.7px;color:#8eafff;margin-bottom:6px}
+.preparation-panel a{color:#9bbaff;overflow-wrap:anywhere}
+@media(max-width:420px){.mission-status-editor{align-items:stretch;flex-direction:column}.mission-status-editor button{width:100%}}
+
+.role-management{margin:0 0 28px}
+.role-management h2{font-size:18px;margin:8px 0}
+.roles-list{display:grid;gap:8px;margin-top:14px}
+.role-row{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;align-items:center;gap:10px;padding:10px 12px;background:#0e192c;border:1px solid #293a58;border-radius:10px}
+.role-row strong{display:block;font-size:12px;overflow-wrap:anywhere}
+.role-row small{display:block;margin-top:4px;color:#91a2bd;font-size:10px;overflow-wrap:anywhere}
+.role-row select{min-width:0;border:1px solid #31415e;border-radius:8px;background:#0d1628;color:white;padding:8px;font-size:11px}
+.role-row button{border:1px solid #3b5481;background:#1a2d4b;color:#cfe0ff;border-radius:8px;padding:8px 10px;font-size:11px}
+@media(max-width:600px){.role-row{grid-template-columns:1fr 1fr}.role-row>div{grid-column:1/-1}.role-row button{width:100%}}

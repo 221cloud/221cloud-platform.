@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/nexus-ai-workers-ai
+      - feature/nexus-complete-port
     paths:
       - src/nexus-ai-*.js
       - public/nexus-ai/**

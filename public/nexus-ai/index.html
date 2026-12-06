@@ -16,21 +16,27 @@
 <div class="intro"><div class="eyebrow"><span class="eyebrow-dot"></span> VOTRE ESPACE IA INDÉPENDANT</div><h1>Vos idées.<br><span>En mouvement.</span></h1>
 <p>NEXUS AI est votre espace de travail dédié. Il est hébergé sur 221 Cloud et fonctionne séparément du tableau de bord principal.</p>
 <div class="intro-points"><div><span class="point-icon">✦</span><span>Un espace dédié à vos agents et missions</span></div><div><span class="point-icon">⌁</span><span>Vos données restent protégées par votre session 221 Cloud</span></div><div><span class="point-icon">◈</span><span>Accessible sur mobile, tablette et ordinateur</span></div></div></div>
-<form id="login-form" class="login-card"><div class="card-kicker">BIENVENUE</div><h2>Connexion à NEXUS AI</h2><p class="muted">Utilisez votre compte administrateur 221 Cloud.</p>
+<form id="login-form" class="login-card"><div class="card-kicker">BIENVENUE</div><h2>Connexion à NEXUS AI</h2><p class="muted">Utilisez votre compte 221 Cloud habituel.</p>
 <label for="email">Adresse e-mail</label><input id="email" name="email" type="email" autocomplete="username" placeholder="vous@exemple.com" required>
 <label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Votre mot de passe" required>
 <button class="button button-primary full" type="submit"><span>Accéder à mon espace</span><span>→</span></button><p id="login-error" class="message" role="alert"></p>
 <p class="security-note"><span>●</span> Connexion protégée · Aucun mot de passe n'est conservé dans l'application</p></form></section>
 <section id="workspace-view" class="workspace hidden">
-<div class="welcome-row"><div><div class="eyebrow">ESPACE DE TRAVAIL</div><h1>Bonjour, bienvenue dans <span>NEXUS AI.</span></h1><p class="muted">Un espace indépendant pour organiser et préparer vos missions.</p></div><div class="workspace-mark">N<span>AI</span></div></div>
+<div class="welcome-row"><div><div class="eyebrow">ESPACE DE TRAVAIL</div><h1>Bienvenue dans <span>NEXUS AI.</span></h1><p class="muted">Un espace partagé pour préparer et suivre vos missions.</p><p id="role-status" class="muted"></p></div><div class="workspace-mark">N<span>AI</span></div></div>
 <div class="status-banner"><div class="status-symbol">✦</div><div><strong>Votre espace NEXUS AI est connecté.</strong><p>Les données sont chargées depuis les services sécurisés de 221 Cloud.</p></div><span class="live-pill">EN LIGNE</span></div>
+<section id="role-management" class="panel role-management hidden"><div class="eyebrow">ADMINISTRATION</div><h2>Comptes et rôles NEXUS</h2><p class="muted">Les comptes restent ceux de 221 Cloud. Attribuez ici le rôle métier NEXUS à chaque membre.</p><div id="roles-list" class="roles-list">Chargement des comptes…</div></section>
 <div class="section-heading"><div><div class="eyebrow">VOS OUTILS</div><h2>Agents disponibles</h2></div><span id="agent-count" class="count-pill">—</span></div>
 <div id="agents-list" class="agent-grid"><div class="loading-card">Chargement des agents…</div></div>
 <div class="section-heading missions-heading"><div><div class="eyebrow">VOTRE ACTIVITÉ</div><h2>Missions</h2></div><button id="refresh-button" class="button button-quiet" type="button">↻ Actualiser</button></div>
 <div class="mission-layout">
-<form id="mission-form" class="panel create-panel"><div class="panel-icon">＋</div><h3>Nouvelle mission</h3><p class="muted">Décrivez ce que vous souhaitez préparer.</p>
-<label for="mission-title">Titre de la mission</label><input id="mission-title" name="title" maxlength="120" placeholder="Ex. Vidéo de présentation" required>
-<label for="mission-brief">Brief et objectif</label><textarea id="mission-brief" name="brief" maxlength="2000" rows="5" placeholder="Décrivez le sujet, le public, le résultat attendu…" required></textarea>
+<form id="mission-form" class="panel create-panel"><div class="panel-icon">＋</div><h3>Nouvelle mission</h3><p class="muted">Choisissez un agent et décrivez votre objectif.</p>
+<label for="mission-type">Agent</label><select id="mission-type" name="mission_type"><option value="video">Mission Vidéo</option><option value="futpulse">Mission FutPulse</option></select>
+<label for="mission-title">Titre / sujet</label><input id="mission-title" name="title" maxlength="120" placeholder="Ex. Présentation du projet" required>
+<label for="mission-brief">Brief et objectif</label><textarea id="mission-brief" name="brief" maxlength="2000" rows="4" placeholder="Décrivez le sujet, le public et le résultat attendu…" required></textarea>
+<label for="mission-audience">Public cible</label><input id="mission-audience" maxlength="160" placeholder="Ex. Public francophone">
+<label for="mission-platform">Plateforme</label><input id="mission-platform" maxlength="100" placeholder="Ex. TikTok, YouTube, site web">
+<div id="video-options"><label for="mission-duration">Durée (minutes)</label><select id="mission-duration"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>8</option><option>10</option><option>15</option><option>20</option><option>30</option></select></div>
+<div id="futpulse-options" class="hidden"><label for="mission-content-type">Format FutPulse</label><select id="mission-content-type"><option>ACTUALITÉ</option><option>AVANT-MATCH</option><option>APRÈS-MATCH</option><option>SCRIPT VIDÉO</option></select></div>
 <button class="button button-primary full" type="submit">Créer la mission <span>→</span></button><p id="mission-error" class="message" role="alert"></p></form>
 <div class="panel missions-panel"><div class="panel-title"><h3>Vos missions récentes</h3><span id="mission-count" class="count-pill">0</span></div><div id="missions-list" class="missions-list"><div class="empty-state">Aucune mission pour le moment.</div></div></div></div>
 <section id="preparation-panel" class="panel preparation-panel hidden" aria-live="polite"></section>
