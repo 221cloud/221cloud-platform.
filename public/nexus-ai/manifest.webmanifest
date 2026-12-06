@@ -1,0 +1,14 @@
+{
+  "id": "/nexus-ai/",
+  "name": "NEXUS AI",
+  "short_name": "NEXUS AI",
+  "description": "Votre espace de travail IA indépendant, hébergé sur 221 Cloud.",
+  "lang": "fr",
+  "start_url": "/nexus-ai/",
+  "scope": "/nexus-ai/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [{"src": "/nexus-ai/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+}

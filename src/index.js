@@ -1,6 +1,7 @@
 import { handleEditorialAgentRequest } from "./editorial-agent.js";
 import { handleEditorialFeedsRequest, syncEditorialFeedsForProject, selectScheduledEditorialSourceIds } from "./editorial-feeds.js";
 import { runScheduledEditorialGeneration } from "./editorial-agent.js";
+import { handleNexusAiRequest } from "./nexus-ai-routes.js";
 const ITERATIONS = 100000; // Limite prise en charge par Web Crypto sur Cloudflare Workers.
 const SESSION_DAYS = 7;
 const SESSION_IDLE_MINUTES = 60;
@@ -2775,6 +2776,24 @@ export default {
       }
     }
 
+
+    // NEXUS AI : routes réservées aux administrateurs connectés.
+    if (path.startsWith("/api/nexus-ai/")) {
+      try {
+        const user = await currentUser(request, env);
+        if (!user) {
+          return json({ error: "Vous devez vous connecter." }, 401, { "Cache-Control": "no-store" });
+        }
+        const nexusResponse = await handleNexusAiRequest(request, path, user, env);
+        if (nexusResponse) return nexusResponse;
+      } catch (error) {
+        if (error?.status === 413) {
+          return json({ error: "La demande dépasse la taille autorisée." }, 413, { "Cache-Control": "no-store" });
+        }
+        console.error("ERREUR NEXUS AI:", error);
+        return json({ error: "Le service NEXUS AI est temporairement indisponible." }, 500, { "Cache-Control": "no-store" });
+      }
+    }
 
     // 221CLOUD PRO : DEVIS DÉTAILLÉS EN BROUILLON, PRIVÉS PAR UTILISATEUR
     // 221CLOUD PRO : SUIVI DES PAIEMENTS DE FACTURES
