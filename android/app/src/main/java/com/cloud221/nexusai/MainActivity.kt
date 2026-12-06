@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 
 class MainActivity : Activity() {
     private var webView: WebView? = null
@@ -21,6 +22,15 @@ class MainActivity : Activity() {
         val browser = WebView(this)
         webView = browser
         browser.setBackgroundColor(Color.rgb(11, 16, 32))
+        browser.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(
+                0,
+                insets.systemWindowInsetTop,
+                0,
+                insets.systemWindowInsetBottom
+            )
+            insets
+        }
         browser.settings.javaScriptEnabled = true
         browser.settings.domStorageEnabled = true
         browser.settings.allowFileAccess = false
@@ -44,6 +54,7 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false)
         browser.loadUrl(BuildConfig.NEXUS_AI_URL)
         setContentView(browser)
+        browser.requestApplyInsets()
     }
 
     @Deprecated("Deprecated by Android; retained for back navigation compatibility")
