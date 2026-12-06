@@ -52,7 +52,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (select public.current_nexus_role()) <> 'administrateur' then
+  if coalesce((select public.current_nexus_role()), '') <> 'administrateur' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
 
@@ -79,7 +79,7 @@ as $$
 declare
   actor_id uuid := (select auth.uid());
 begin
-  if actor_id is null or (select public.current_nexus_role()) <> 'administrateur' then
+  if actor_id is null or coalesce((select public.current_nexus_role()), '') <> 'administrateur' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if next_role not in ('administrateur', 'editeur', 'lecteur') then
