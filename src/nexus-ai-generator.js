@@ -6,13 +6,21 @@ function safeText(value, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-async function postJson(url, payload, headers = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(55000)
-  });
+async function postJson(url, payload, headers = {}, service = "EXTERNAL") {
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(55000)
+    });
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      throw new Error(service + "_TIMEOUT: délai de 55 secondes dépassé.");
+    }
+    throw new Error(service + "_NETWORK_ERROR: " + safeText(error?.message || "échec réseau", 300));
+  }
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; }
@@ -142,7 +150,7 @@ export async function generateNexusDraft({ request, env, mission }) {
     max_results: 6,
     include_answer: false,
     include_raw_content: false
-  });
+  }, {}, "TAVILY");
   const results = Array.isArray(search.results)
     ? search.results.filter(item => typeof item.url === "string" && /^https?:\/\//i.test(item.url) && item.title)
     : [];
@@ -198,12 +206,41 @@ export async function generateNexusDraft({ request, env, mission }) {
     Authorization: "Bearer " + openrouterKey,
     "HTTP-Referer": "https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/",
     "X-Title": "NEXUS AI"
-  });
-  const message = completion?.choices?.[0]?.message?.content;
-  const output = Array.isArray(message)
-    ? message.map(part => typeof part?.text === "string" ? part.text : "").join("\n").trim()
-    : safeText(message, 50000);
-  if (!output) throw new Error("OpenRouter n'a renvoyé aucun contenu exploitable.");
+  }, "OPENROUTER");
+  const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
+  const message = choice?.message || {};
+  const rawContent = message.content;
+  const output = typeof rawContent === "string"
+    ? rawContent.trim().slice(0, 50000)
+    : Array.isArray(rawContent)
+      ? rawContent.map(part => {
+          if (typeof part === "string") return part;
+          if (typeof part?.text === "string") return part.text;
+          if (typeof part?.content === "string") return part.content;
+          return "";
+        }).join("\n").trim().slice(0, 50000)
+      : "";
+
+  if (!output) {
+    const refusal = safeText(message.refusal, 300);
+    const finishReason = safeText(choice?.finish_reason, 80) || "non précisée";
+    const responseModel = safeText(completion?.model, 160) || model;
+    const usage = completion?.usage || {};
+    const tokenInfo = [
+      Number.isFinite(usage.prompt_tokens) ? "entrée=" + usage.prompt_tokens : "",
+      Number.isFinite(usage.completion_tokens) ? "sortie=" + usage.completion_tokens : ""
+    ].filter(Boolean).join(", ") || "indisponible";
+    if (refusal) {
+      throw new Error("OPENROUTER_REFUSAL: le modèle a refusé la demande. Modèle=" + responseModel + "; motif=" + refusal);
+    }
+    throw new Error(
+      "OPENROUTER_EMPTY_CONTENT: aucune réponse textuelle. Modèle=" + responseModel +
+      "; finish_reason=" + finishReason +
+      "; choix=" + (Array.isArray(completion?.choices) ? completion.choices.length : 0) +
+      "; tokens=" + tokenInfo +
+      "; champs_message=" + Object.keys(message).slice(0, 12).join(",")
+    );
+  }
 
   const sources = sourceLinks(output, results);
   const quality = type === "video" ? buildVideoQualitySection(output, date, results, topic) : "";
