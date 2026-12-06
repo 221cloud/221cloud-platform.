@@ -16,3 +16,13 @@
 .mission-item .agent-category{font-size:9px;letter-spacing:.7px;color:#8eafff;margin-bottom:6px}
 .preparation-panel a{color:#9bbaff;overflow-wrap:anywhere}
 @media(max-width:420px){.mission-status-editor{align-items:stretch;flex-direction:column}.mission-status-editor button{width:100%}}
+
+.role-management{margin:0 0 28px}
+.role-management h2{font-size:18px;margin:8px 0}
+.roles-list{display:grid;gap:8px;margin-top:14px}
+.role-row{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;align-items:center;gap:10px;padding:10px 12px;background:#0e192c;border:1px solid #293a58;border-radius:10px}
+.role-row strong{display:block;font-size:12px;overflow-wrap:anywhere}
+.role-row small{display:block;margin-top:4px;color:#91a2bd;font-size:10px;overflow-wrap:anywhere}
+.role-row select{min-width:0;border:1px solid #31415e;border-radius:8px;background:#0d1628;color:white;padding:8px;font-size:11px}
+.role-row button{border:1px solid #3b5481;background:#1a2d4b;color:#cfe0ff;border-radius:8px;padding:8px 10px;font-size:11px}
+@media(max-width:600px){.role-row{grid-template-columns:1fr 1fr}.role-row>div{grid-column:1/-1}.role-row button{width:100%}}
