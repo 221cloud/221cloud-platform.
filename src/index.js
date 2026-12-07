@@ -2,6 +2,7 @@ import { handleEditorialAgentRequest } from "./editorial-agent.js";
 import { handleEditorialFeedsRequest, syncEditorialFeedsForProject, selectScheduledEditorialSourceIds } from "./editorial-feeds.js";
 import { runScheduledEditorialGeneration } from "./editorial-agent.js";
 import { handleNexusAiRequest } from "./nexus-ai-routes.js";
+import { handleNexusSupabaseAuthRequest, getNexusSupabaseContext, appendNexusSessionCookies } from "./nexus-supabase-auth.js";
 const ITERATIONS = 100000; // Limite prise en charge par Web Crypto sur Cloudflare Workers.
 const SESSION_DAYS = 7;
 const SESSION_IDLE_MINUTES = 60;
@@ -2740,7 +2741,8 @@ export default {
       !["/api/health", "/api/login", "/api/register"].includes(path)
     ) {
       try {
-        const rateLimitUser = await currentUser(request, env);
+        // NEXUS has its own Supabase identity; do not consult the 221Cloud session here.
+        const rateLimitUser = path.startsWith("/api/nexus-ai/") ? null : await currentUser(request, env);
         const rateLimitResponse = await enforceApiRateLimit(request, env, rateLimitUser);
         if (rateLimitResponse) return rateLimitResponse;
       } catch (error) {
@@ -2777,18 +2779,22 @@ export default {
     }
 
 
-    // NEXUS AI : routes réservées aux comptes 221Cloud authentifiés ; les rôles métier sont contrôlés par le module NEXUS.
+    // NEXUS AI : authentification indépendante via Supabase Auth.
     if (path.startsWith("/api/nexus-ai/")) {
       try {
-        const user = await currentUser(request, env);
-        if (!user) {
-          return json({ error: "Vous devez vous connecter." }, 401, { "Cache-Control": "no-store" });
+        const authResponse = await handleNexusSupabaseAuthRequest(request, path, env);
+        if (authResponse) return authResponse;
+
+        const context = await getNexusSupabaseContext(request, env);
+        if (!context) {
+          return json({ error: "Connectez-vous avec votre compte NEXUS AI." }, 401, { "Cache-Control": "no-store" });
         }
-        const nexusResponse = await handleNexusAiRequest(request, path, user, env);
-        if (nexusResponse) return nexusResponse;
+        const nexusResponse = await handleNexusAiRequest(request, path, context.user, env, context.accessToken);
+        if (nexusResponse) return appendNexusSessionCookies(nexusResponse, context.cookies);
       } catch (error) {
-        if (error?.status === 413) {
-          return json({ error: "La demande dépasse la taille autorisée." }, 413, { "Cache-Control": "no-store" });
+        const status = Number(error?.status);
+        if (status >= 400 && status < 600) {
+          return json({ error: error.message || "Une opération NEXUS AI a échoué." }, status, { "Cache-Control": "no-store" });
         }
         console.error("ERREUR NEXUS AI:", error);
         return json({ error: "Le service NEXUS AI est temporairement indisponible." }, 500, { "Cache-Control": "no-store" });

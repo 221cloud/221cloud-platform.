@@ -8,18 +8,38 @@ on:
         required: true
         default: main
         type: string
+  pull_request:
+    branches:
+      - feature/nexus-complete-port
+    paths:
+      - android/**
+      - public/nexus-ai/**
+      - src/nexus-ai-*.js
+      - src/nexus-supabase*.js
+      - src/index.js
+      - tests/nexus-ai-routes.test.mjs
+      - tests/nexus-supabase-auth.test.mjs
+      - supabase/migrations/**
+      - .github/workflows/nexus-android-apk.yml
   push:
     branches:
       - main
       - feature/nexus-ai-workers-ai
       - feature/nexus-complete-port
+      - feature/nexus-supabase-auth-restore
     paths:
       - android/**
       - public/nexus-ai/**
+      - src/nexus-ai-*.js
+      - src/nexus-supabase*.js
+      - src/index.js
+      - tests/nexus-ai-routes.test.mjs
+      - tests/nexus-supabase-auth.test.mjs
+      - supabase/migrations/**
       - .github/workflows/nexus-android-apk.yml
 
 concurrency:
-  group: nexus-ai-android-apk
+  group: nexus-ai-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -31,11 +51,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_branch || github.ref_name }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_branch || github.ref_name }}
       - name: Validate hosted NEXUS AI web app
         run: |
           node --check public/nexus-ai/app.js
+          node --check src/index.js
           node --check src/nexus-ai-routes.js
+          node --check src/nexus-supabase.js
+          node --check src/nexus-supabase-auth.js
+          node --check tests/nexus-ai-routes.test.mjs
+          node --check tests/nexus-supabase-auth.test.mjs
+          node --test tests/nexus-ai-routes.test.mjs tests/nexus-supabase-auth.test.mjs
           node -e "JSON.parse(require('fs').readFileSync('public/nexus-ai/manifest.webmanifest', 'utf8'))"
       - uses: actions/setup-java@v6
         with:

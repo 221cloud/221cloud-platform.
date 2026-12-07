@@ -6,22 +6,45 @@ function safeText(value, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-async function postJson(url, payload, headers = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(55000)
-  });
-  const raw = await response.text();
-  let data;
-  try { data = raw ? JSON.parse(raw) : {}; }
-  catch { throw new Error("Le service externe a renvoyé une réponse illisible."); }
-  if (!response.ok) {
-    const detail = safeText(data?.error?.message || data?.message || raw, 500);
-    throw new Error("Service externe (" + response.status + ") : " + detail);
+async function postJson(url, payload, headers = {}, service = "EXTERNAL") {
+  const startedAt = Date.now();
+  console.info("[NEXUS] " + service + "_START");
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(55000)
+    });
+    const raw = await response.text();
+    let data;
+    try { data = raw ? JSON.parse(raw) : {}; }
+    catch { throw new Error(service + "_INVALID_RESPONSE: réponse JSON illisible."); }
+    if (!response.ok) {
+      const detail = safeText(data?.error?.message || data?.message || raw, 500);
+      throw new Error(service + "_HTTP_" + response.status + ": " + detail);
+    }
+    console.info("[NEXUS] " + service + "_SUCCESS", { elapsedMs: Date.now() - startedAt, status: response.status });
+    return data;
+  } catch (error) {
+    const originalMessage = safeText(error?.message || "échec externe", 300);
+    const timedOut = error?.name === "TimeoutError" ||
+      error?.name === "AbortError" ||
+      /timed? ?out|timeout|aborted due to timeout|operation was aborted/i.test(originalMessage);
+    const alreadyClassified = originalMessage.startsWith(service + "_");
+    const classifiedMessage = alreadyClassified
+      ? originalMessage
+      : timedOut
+        ? service + "_TIMEOUT: délai de 55 secondes dépassé."
+        : service + "_ERROR: " + originalMessage;
+    console.error("[NEXUS] " + service + "_FAILED", {
+      elapsedMs: Date.now() - startedAt,
+      errorName: safeText(error?.name || "Error", 80),
+      error: classifiedMessage
+    });
+    if (alreadyClassified) throw error;
+    throw new Error(classifiedMessage);
   }
-  return data;
 }
 
 async function readPrompt(env, request, type) {
@@ -142,7 +165,7 @@ export async function generateNexusDraft({ request, env, mission }) {
     max_results: 6,
     include_answer: false,
     include_raw_content: false
-  });
+  }, {}, "TAVILY");
   const results = Array.isArray(search.results)
     ? search.results.filter(item => typeof item.url === "string" && /^https?:\/\//i.test(item.url) && item.title)
     : [];
@@ -186,31 +209,109 @@ export async function generateNexusDraft({ request, env, mission }) {
   }
 
   const model = safeText(env.NEXUS_MODEL, 160) || DEFAULT_MODEL;
-  const completion = await postJson(OPENROUTER_URL, {
-    model,
-    messages: [
-      { role: "system", content: prompt },
-      { role: "user", content: userBrief }
-    ],
-    max_tokens: type === "futpulse" ? 3000 : 4000,
-    temperature: 0.4
-  }, {
+  // Configure NEXUS_MAX_OUTPUT_TOKENS in the Worker. Use 0 to omit the
+  // max_tokens parameter and let the provider apply the model's own limit.
+  const maxOutputTokensSetting = Number(env.NEXUS_MAX_OUTPUT_TOKENS);
+  const maxOutputTokens = Number.isFinite(maxOutputTokensSetting) && maxOutputTokensSetting >= 0
+    ? Math.floor(maxOutputTokensSetting)
+    : 12000;
+  const configuredFallback = safeText(env.NEXUS_FALLBACK_MODEL, 160);
+  const fallbackModel = configuredFallback || (model === DEFAULT_MODEL ? DEFAULT_MODEL : DEFAULT_MODEL);
+  const candidateModels = [...new Set([model, fallbackModel])];
+  const headers = {
     Authorization: "Bearer " + openrouterKey,
     "HTTP-Referer": "https://221cloud-platform.elhadjidame-sall.workers.dev/nexus-ai/",
     "X-Title": "NEXUS AI"
-  });
-  const message = completion?.choices?.[0]?.message?.content;
-  const output = Array.isArray(message)
-    ? message.map(part => typeof part?.text === "string" ? part.text : "").join("\n").trim()
-    : safeText(message, 50000);
-  if (!output) throw new Error("OpenRouter n'a renvoyé aucun contenu exploitable.");
+  };
+  let completion = null;
+  let output = "";
+  let selectedModel = model;
+  let lastFailure = "";
+
+  for (let attempt = 0; attempt < candidateModels.length; attempt++) {
+    const candidateModel = candidateModels[attempt];
+    const isFallback = attempt > 0;
+    completion = await postJson(OPENROUTER_URL, {
+      model: candidateModel,
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: userBrief }
+      ],
+      ...(maxOutputTokens > 0 ? { max_tokens: maxOutputTokens } : {}),
+      temperature: 0.4,
+      ...(isFallback ? { reasoning: { effort: "low" } } : {})
+    }, headers, "OPENROUTER");
+
+    const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
+    const message = choice?.message || {};
+    const rawContent = message.content;
+    const candidateOutput = typeof rawContent === "string"
+      ? rawContent.trim().slice(0, 50000)
+      : Array.isArray(rawContent)
+        ? rawContent.map(part => {
+            if (typeof part === "string") return part;
+            if (typeof part?.text === "string") return part.text;
+            if (typeof part?.content === "string") return part.content;
+            return "";
+          }).join("\n").trim().slice(0, 50000)
+        : "";
+    const finishReason = safeText(choice?.finish_reason, 80).toLowerCase();
+
+    // A length-limited response is incomplete even if it contains some text.
+    // Never allow such a draft to reach the persistence layer.
+    if (finishReason === "length") {
+      lastFailure = "finish_reason=length";
+      console.warn("[NEXUS] OPENROUTER_INCOMPLETE", {
+        attempt: attempt + 1,
+        model: safeText(completion?.model, 160) || candidateModel,
+        finishReason
+      });
+      continue;
+    }
+
+    if (!candidateOutput) {
+      const refusal = safeText(message.refusal, 300);
+      if (refusal) {
+        throw new Error("OPENROUTER_REFUSAL: le modèle a refusé la demande. Modèle=" +
+          (safeText(completion?.model, 160) || candidateModel) + "; motif=" + refusal);
+      }
+      lastFailure = "aucun contenu textuel";
+      console.warn("[NEXUS] OPENROUTER_EMPTY_CONTENT", {
+        attempt: attempt + 1,
+        model: safeText(completion?.model, 160) || candidateModel,
+        finishReason: finishReason || "non précisée"
+      });
+      continue;
+    }
+
+    output = candidateOutput;
+    selectedModel = safeText(completion?.model, 160) || candidateModel;
+    break;
+  }
+
+  if (!output) {
+    const choice = Array.isArray(completion?.choices) ? completion.choices[0] : null;
+    const usage = completion?.usage || {};
+    const tokenInfo = [
+      Number.isFinite(usage.prompt_tokens) ? "entrée=" + usage.prompt_tokens : "",
+      Number.isFinite(usage.completion_tokens) ? "sortie=" + usage.completion_tokens : ""
+    ].filter(Boolean).join(", ") || "indisponible";
+    throw new Error(
+      "OPENROUTER_NO_COMPLETE_CONTENT: aucune réponse complète après " +
+      candidateModels.length + " tentative(s). Dernier motif=" + (lastFailure || "inconnu") +
+      "; modèle=" + (safeText(completion?.model, 160) || model) +
+      "; finish_reason=" + (safeText(choice?.finish_reason, 80) || "non précisée") +
+      "; tokens=" + tokenInfo +
+      (configuredFallback ? "" : "; conseil=configurez NEXUS_FALLBACK_MODEL avec un modèle OpenRouter distinct")
+    );
+  }
 
   const sources = sourceLinks(output, results);
   const quality = type === "video" ? buildVideoQualitySection(output, date, results, topic) : "";
   const finalOutput = quality ? output + "\n\n" + quality : output;
   return {
     output: finalOutput,
-    model: safeText(completion.model, 160) || model,
+    model: selectedModel,
     sources,
     search_query: query,
     searched_at: new Date().toISOString(),

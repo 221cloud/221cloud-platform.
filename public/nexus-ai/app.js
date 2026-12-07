@@ -46,7 +46,7 @@ async function loadRoles() {
   $("#roles-list").innerHTML=members.map(member=>{
     const options=(member.role==="non_configure"?'<option value="non_configure" selected disabled>Choisir un rôle</option>':"")+[["administrateur","Administrateur"],["editeur","Éditeur"],["lecteur","Lecteur"]]
       .map(([value,label])=>'<option value="'+value+'" '+(member.role===value?"selected":"")+'>'+label+'</option>').join("");
-    return '<div class="role-row"><div><strong>'+escapeHtml(member.full_name||member.email||member.id)+'</strong><small>'+escapeHtml(member.email)+' · compte 221 Cloud : '+escapeHtml(member.platform_role)+'</small></div><select data-role-select="'+escapeHtml(member.id)+'">'+options+'</select><button type="button" data-save-role="'+escapeHtml(member.id)+'">Enregistrer</button></div>';
+    return '<div class="role-row"><div><strong>'+escapeHtml(member.full_name||member.email||member.id)+'</strong><small>'+escapeHtml(member.email)+'</small></div><select data-role-select="'+escapeHtml(member.id)+'">'+options+'</select><button type="button" data-save-role="'+escapeHtml(member.id)+'">Enregistrer</button></div>';
   }).join("")||'<p class="muted">Aucun compte actif trouvé.</p>';
 }
 function statusOptions(selected) {
@@ -84,10 +84,10 @@ async function connect() {
 }
 loginForm.addEventListener("submit",async event=>{
   event.preventDefault();const submit=loginForm.querySelector("button[type=submit]");submit.disabled=true;loginError.textContent="Connexion en cours…";
-  try{await api("/api/login",{method:"POST",body:JSON.stringify({email:$("#email").value.trim(),password:$("#password").value})});$("#password").value="";await connect();}
+  try{await api("/api/nexus-ai/auth/login",{method:"POST",body:JSON.stringify({email:$("#email").value.trim(),password:$("#password").value})});$("#password").value="";await connect();}
   catch(error){showLogin(error.message);}finally{submit.disabled=false;}
 });
-logoutButton.addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST"});}catch{}currentSession=null;showLogin("Vous êtes déconnecté.");});
+logoutButton.addEventListener("click",async()=>{try{await api("/api/nexus-ai/auth/logout",{method:"POST"});}catch{}currentSession=null;showLogin("Vous êtes déconnecté.");});
 $("#mission-type").addEventListener("change",()=>{
   const futpulse=$("#mission-type").value==="futpulse";
   $("#video-options").classList.toggle("hidden",futpulse);
