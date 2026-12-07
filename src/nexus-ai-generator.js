@@ -209,6 +209,12 @@ export async function generateNexusDraft({ request, env, mission }) {
   }
 
   const model = safeText(env.NEXUS_MODEL, 160) || DEFAULT_MODEL;
+  // Configure NEXUS_MAX_OUTPUT_TOKENS in the Worker. Use 0 to omit the
+  // max_tokens parameter and let the provider apply the model's own limit.
+  const maxOutputTokensSetting = Number(env.NEXUS_MAX_OUTPUT_TOKENS);
+  const maxOutputTokens = Number.isFinite(maxOutputTokensSetting) && maxOutputTokensSetting >= 0
+    ? Math.floor(maxOutputTokensSetting)
+    : 12000;
   const configuredFallback = safeText(env.NEXUS_FALLBACK_MODEL, 160);
   const fallbackModel = configuredFallback || (model === DEFAULT_MODEL ? DEFAULT_MODEL : DEFAULT_MODEL);
   const candidateModels = [...new Set([model, fallbackModel])];
@@ -231,7 +237,7 @@ export async function generateNexusDraft({ request, env, mission }) {
         { role: "system", content: prompt },
         { role: "user", content: userBrief }
       ],
-      max_tokens: type === "futpulse" ? 4500 : 6000,
+      ...(maxOutputTokens > 0 ? { max_tokens: maxOutputTokens } : {}),
       temperature: 0.4,
       ...(isFallback ? { reasoning: { effort: "low" } } : {})
     }, headers, "OPENROUTER");
